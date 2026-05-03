@@ -26,6 +26,14 @@ packages = ["src/tsql_util"]
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
+addopts = "--cov=tsql_util --cov-report=term-missing --cov-fail-under=80"
+
+[tool.coverage.run]
+source = ["src/tsql_util"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
 
 [dependency-groups]
 dev = [
