@@ -26,7 +26,10 @@ packages = ["src/tsql_util"]
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
-addopts = "--cov=tsql_util --cov-report=term-missing --cov-fail-under=80"
+addopts = "--cov=tsql_util --cov-report=term-missing --cov-fail-under=80 -m 'not integration'"
+markers = [
+    "integration: end-to-end tests over the real samples/ corpus (run with: pytest -m integration --no-cov)",
+]
 
 [tool.coverage.run]
 source = ["src/tsql_util"]
