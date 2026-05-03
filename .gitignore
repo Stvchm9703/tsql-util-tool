@@ -16,3 +16,4 @@ outputs/
 .coverage
 htmlcov/
 .pytest_cache/
+.env
