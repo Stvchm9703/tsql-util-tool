@@ -11,3 +11,8 @@ wheels/
 
 samples/
 outputs/
+
+# pytest-cov
+.coverage
+htmlcov/
+.pytest_cache/
