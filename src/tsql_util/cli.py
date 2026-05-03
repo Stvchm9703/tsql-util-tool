@@ -17,10 +17,19 @@ def parse(
         metavar="DDL-DIR",
     ),
     output: Path = typer.Option(..., "-o", "--output", file_okay=False),
+    db_name: str = typer.Option(
+        "DefaultDb", "--db-name", help="Database name to record in meta.toml"
+    ),
 ) -> None:
     """Parse a directory of .sql DDL files into TOML description files."""
-    typer.echo(f"parse {ddl_dir} -> {output}  (not implemented)")
-    raise typer.Exit(code=1)
+    from tsql_util.parse.orchestrator import parse_directory
+
+    result = parse_directory(ddl_dir, output, db_name=db_name)
+    typer.echo(f"parsed {len(result.objects)} objects to {output}")
+    if result.skipped:
+        typer.echo(f"skipped {len(result.skipped)} batches:")
+        for path, head, reason in result.skipped[:10]:
+            typer.echo(f"  {path}: {head!s:.60s} -> {reason}")
 
 
 @app.command()

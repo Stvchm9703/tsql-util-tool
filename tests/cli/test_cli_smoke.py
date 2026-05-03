@@ -30,8 +30,8 @@ def test_parse_invocation():
         output_dir.mkdir()
 
         result = runner.invoke(app, ["parse", str(ddl_dir), "-o", str(output_dir)])
-        assert result.exit_code == 1
-        assert "not implemented" in result.stdout
+        assert result.exit_code == 0
+        assert "parsed" in result.stdout
 
 
 def test_diff_invocation():
