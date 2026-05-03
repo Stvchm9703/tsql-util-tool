@@ -6,3 +6,4 @@ select = ["E", "F", "I", "B", "UP", "N", "SIM", "TID"]
 
 [lint.per-file-ignores]
 "tests/**" = ["B", "N"]
+"src/tsql_util/cli.py" = ["B008"]
