@@ -1,0 +1,6 @@
+CREATE FUNCTION dbo.FullName(@first NVARCHAR(50), @last NVARCHAR(50))
+RETURNS NVARCHAR(101)
+AS
+BEGIN
+    RETURN @first + N' ' + @last;
+END;

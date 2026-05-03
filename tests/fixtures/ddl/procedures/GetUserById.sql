@@ -1,0 +1,6 @@
+CREATE PROCEDURE dbo.GetUserById @id INT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SELECT * FROM dbo.Users WHERE Id = @id;
+END;
