@@ -1,0 +1,16 @@
+# Database Schema: {{ meta.database.name if meta and meta.database else "Database" }}
+
+{% for t in tables %}
+## {{ t.schema }}.{{ t.name }}
+
+| Column | Type | Nullable | Default |
+|--------|------|----------|---------|
+{% for c in t.columns %}| `{{ c.name }}` | `{{ c.data_type }}` | {{ "✓" if c.nullable else "✗" }} | {{ c.default if c.default else "" }} |
+{% endfor %}
+
+{% if t.constraints %}
+**Constraints:**
+{% for k in t.constraints %}- `{{ k.name }}` ({{ k.type }}) on `{{ k.columns | join(", ") }}`
+{% endfor %}
+{% endif %}
+{% endfor %}

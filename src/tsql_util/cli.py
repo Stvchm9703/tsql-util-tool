@@ -72,17 +72,67 @@ def diff(
 @app.command()
 def backup(
     output: Path = typer.Option(..., "-o", "--output", file_okay=False),
+    db_name: str = typer.Option("", "--db-name", help="Override database name in meta"),
 ) -> None:
     """Back up a live MS SQL database to a description directory + CSV data."""
-    raise typer.Exit(code=1)
+    from datetime import UTC, datetime
+
+    from tsql_util.backup import connector, ddl_extractor, data_dumper
+    from tsql_util.describe import writer
+    from tsql_util.parse.meta_parser import build_meta
+
+    output.mkdir(parents=True, exist_ok=True)
+    parsed_at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    with connector.connect() as conn:
+        tables = ddl_extractor.extract_tables(conn)
+        views = ddl_extractor.extract_views(conn)
+        procs = ddl_extractor.extract_procedures(conn)
+        funcs = ddl_extractor.extract_functions(conn)
+        indexes = ddl_extractor.extract_indexes(conn)
+        synonyms = ddl_extractor.extract_synonyms(conn)
+        alias_types = ddl_extractor.extract_alias_types(conn)
+
+        for t in tables:
+            writer.write_table(t, output, source_path=output, parsed_at=parsed_at)
+        for v in views:
+            writer.write_view(v, output, source_path=output, parsed_at=parsed_at)
+        for p in procs:
+            writer.write_procedure(p, output, source_path=output, parsed_at=parsed_at)
+        for f in funcs:
+            writer.write_function(f, output, source_path=output, parsed_at=parsed_at)
+        for i in indexes:
+            writer.write_index(i, output, source_path=output, parsed_at=parsed_at)
+        for s in synonyms:
+            writer.write_synonym(s, output, source_path=output, parsed_at=parsed_at)
+        for a in alias_types:
+            writer.write_alias_type(a, output, source_path=output, parsed_at=parsed_at)
+
+        meta = build_meta(db_name=db_name or "backup", create_database_sql=None)
+        writer.write_meta(meta, output)
+
+        table_pairs = [(t.schema, t.name) for t in tables]
+        data_dumper.dump_all_tables(conn, table_pairs, output)
+
+    total = len(tables) + len(views) + len(procs) + len(funcs)
+    typer.echo(f"backup complete: {total} objects to {output}")
 
 
 @app.command()
 def restore(
     desc_dir: Path = typer.Argument(..., exists=True, file_okay=False),
+    strict: bool = typer.Option(False, "--strict", help="Abort on first error"),
 ) -> None:
     """Restore a database from a description directory."""
-    raise typer.Exit(code=1)
+    from tsql_util.backup import connector
+    from tsql_util.restore.runner import restore_from_directory
+
+    with connector.connect() as conn:
+        result = restore_from_directory(desc_dir, conn, strict=strict)
+
+    typer.echo(f"created {len(result.created)} objects, {len(result.failed)} failed")
+    for qn, err in result.failed:
+        typer.echo(f"  FAILED {qn}: {err}")
 
 
 @app.command()
@@ -92,7 +142,14 @@ def generate(
     output: Path = typer.Option(..., "-o", "--output", file_okay=False),
 ) -> None:
     """Render description files through Jinja2 templates."""
-    raise typer.Exit(code=1)
+    from tsql_util.diff.loader import load_description_set
+    from tsql_util.generate.context import build_context
+    from tsql_util.generate.renderer import render_templates
+
+    ds = load_description_set(desc_dir)
+    ctx = build_context(ds)
+    written = render_templates(template, ctx, output)
+    typer.echo(f"rendered {len(written)} file(s) to {output}")
 
 
 @app.command("init-template")
@@ -100,4 +157,7 @@ def init_template(
     output: Path = typer.Option(..., "-o", "--output", file_okay=False),
 ) -> None:
     """Scaffold a minimal example template directory."""
-    raise typer.Exit(code=1)
+    from tsql_util.generate.init_template import scaffold
+
+    written = scaffold(output)
+    typer.echo(f"scaffolded {len(written)} template file(s) to {output}")

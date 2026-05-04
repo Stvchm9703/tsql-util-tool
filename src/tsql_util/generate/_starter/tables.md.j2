@@ -1,0 +1,10 @@
+# Schema: {{ meta.database.name if meta and meta.database else "Database" }}
+
+{% for t in tables %}
+## {{ t.schema }}.{{ t.name }}
+
+| Column | Type | Nullable |
+|--------|------|----------|
+{% for c in t.columns %}| {{ c.name }} | {{ c.data_type }} | {{ "yes" if c.nullable else "no" }} |
+{% endfor %}
+{% endfor %}

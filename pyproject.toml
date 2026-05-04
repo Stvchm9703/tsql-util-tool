@@ -11,6 +11,7 @@ dependencies = [
   "tomlkit>=0.13",
   "networkx>=3",
   "jinja2>=3",
+  "pyodbc>=5.3.0",
 ]
 
 [project.scripts]
@@ -34,6 +35,11 @@ markers = [
 [tool.coverage.run]
 source = ["src/tsql_util"]
 branch = true
+omit = [
+    "src/tsql_util/backup/connector.py",
+    "src/tsql_util/backup/ddl_extractor.py",
+    "src/tsql_util/restore/runner.py",
+]
 
 [tool.coverage.report]
 show_missing = true

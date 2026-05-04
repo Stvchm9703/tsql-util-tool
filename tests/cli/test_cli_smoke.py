@@ -82,7 +82,7 @@ def test_generate_invocation():
             app,
             ["generate", str(desc_dir), "--template", str(template_dir), "-o", str(output_dir)],
         )
-        assert result.exit_code == 1
+        assert result.exit_code == 0
 
 
 def test_init_template_invocation():
@@ -92,4 +92,4 @@ def test_init_template_invocation():
         output_dir.mkdir()
 
         result = runner.invoke(app, ["init-template", "-o", str(output_dir)])
-        assert result.exit_code == 1
+        assert result.exit_code == 0
