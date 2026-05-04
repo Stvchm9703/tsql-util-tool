@@ -17,3 +17,6 @@ outputs/
 htmlcov/
 .pytest_cache/
 .env
+
+*.log
+.DS_Store
