@@ -45,6 +45,8 @@ def _column_table(c: Column):
         col["identity"] = it
     if c.computed is not None:
         col["computed"] = c.computed
+    if c.check is not None:
+        col["check"] = c.check
     return col
 
 
@@ -130,6 +132,8 @@ def write_view(v: ViewDescription, root: Path, source_path: Path, parsed_at: str
     vw = table()
     vw["schema"] = v.schema
     vw["name"] = v.name
+    if v.columns:
+        vw["columns"] = list(v.columns)
     vw["body"] = string(v.body, multiline=True)
     doc["view"] = vw
 

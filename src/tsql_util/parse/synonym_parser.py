@@ -16,7 +16,13 @@ DEFAULT_SCHEMA = "dbo"
 
 # CREATE SYNONYM [schema.]name FOR [schema.]target
 _SYNONYM_RE = re.compile(
-    r"(?i)^\s*create\s+synonym\s+(?:(\w+)\.)?(\w+)\s+for\s+(?:(\w+)\.)?(\w+)\s*;?\s*$",
+    r"""(?ix)
+       ^\s*create\s+synonym\s+
+       ((?:\[[^\]]+\]|\w+)(?:\.(?:\[[^\]]+\]|\w+))*)
+       \s+for\s+
+       ((?:\[[^\]]+\]|\w+)(?:\.(?:\[[^\]]+\]|\w+))*)
+       \s*;?\s*$
+       """,
     re.DOTALL,
 )
 
@@ -36,16 +42,21 @@ def parse_synonym(node: exp.Expression) -> SynonymDescription:
     upper = raw.upper()
 
     if not upper.lstrip().startswith("CREATE") or "SYNONYM" not in upper:
-        raise ValueError(f"expected CREATE SYNONYM statement, got: {raw[:60]!r}")
+        raise ValueError(
+            f"expected CREATE SYNONYM statement, got: {raw[:60]!r}"
+        )
 
     m = _SYNONYM_RE.match(raw)
     if m is None:
         raise ValueError(f"Cannot parse CREATE SYNONYM: {raw!r}")
 
-    schema = m.group(1) or DEFAULT_SCHEMA
-    name = m.group(2)
-    target_schema = m.group(3) or DEFAULT_SCHEMA
-    target_name = m.group(4)
+    schema_name = m.group(1)
+    schema = ".".join(schema_name.split(".")[:-1]) or DEFAULT_SCHEMA
+    name = schema_name.split(".")[-1]
+
+    from_schema_name = m.group(2)
+    target_schema = ".".join(from_schema_name.split(".")[:-1]) or DEFAULT_SCHEMA
+    target_name = from_schema_name.split(".")[-1]
 
     deps = [f"{target_schema}.{target_name}"]
 

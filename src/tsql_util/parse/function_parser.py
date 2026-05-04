@@ -2,6 +2,7 @@
 
 import re
 
+import sqlglot
 import sqlglot.expressions as exp
 
 from tsql_util.parse._refs import extract_object_refs
@@ -21,6 +22,14 @@ _PARAM_TOKEN_RE = re.compile(
     r"(@\w+)\s+([A-Za-z_][\w]*(?:\([^)]*\))?)",
     re.IGNORECASE,
 )
+
+
+def _format_body(sql: str) -> str:
+    try:
+        result = sqlglot.transpile(sql, read="tsql", write="tsql", pretty=True)
+        return result[0] if result and result[0].strip() else sql.strip()
+    except Exception:
+        return sql.strip()
 
 
 def parse_function_text(sql: str) -> FunctionDescription:
@@ -67,7 +76,7 @@ def parse_function_text(sql: str) -> FunctionDescription:
         parameters = _regex_extract_params(sql)
 
     return_type = _extract_return_type(sql)
-    body = sql.strip()
+    body = _format_body(sql)
     self_qn = f"{schema}.{name}"
     deps = extract_object_refs(body, exclude=self_qn)
     return FunctionDescription(

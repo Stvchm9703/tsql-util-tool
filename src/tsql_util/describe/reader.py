@@ -44,6 +44,7 @@ def _column(d: dict) -> Column:
         default=d.get("default"),
         identity=identity,
         computed=d.get("computed"),
+        check=d.get("check"),
     )
 
 
@@ -115,6 +116,7 @@ def read_view(path: Path) -> ViewDescription:
         schema=v["schema"],
         name=v["name"],
         body=v["body"],
+        columns=list(v.get("columns", [])),
         dependencies_references=list(data.get("dependencies", {}).get("references", [])),
     )
 

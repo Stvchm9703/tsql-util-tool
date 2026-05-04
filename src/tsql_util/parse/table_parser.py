@@ -56,6 +56,7 @@ def _column_from_def(defn: exp.ColumnDef) -> Column:
     default: str | None = None
     identity: Identity | None = None
     computed: str | None = None
+    check: str | None = None
 
     for c in defn.constraints or []:
         # Each constraint is wrapped in exp.ColumnConstraint; the actual kind is c.kind
@@ -72,6 +73,8 @@ def _column_from_def(defn: exp.ColumnDef) -> Column:
             identity = Identity(seed=seed, increment=inc)
         elif isinstance(ck, exp.ComputedColumnConstraint):
             computed = ck.this.sql(dialect="tsql") if ck.this is not None else None
+        elif isinstance(ck, exp.CheckColumnConstraint):
+            check = ck.this.sql(dialect="tsql") if ck.this is not None else None
 
     return Column(
         name=name,
@@ -80,6 +83,7 @@ def _column_from_def(defn: exp.ColumnDef) -> Column:
         default=default,
         identity=identity,
         computed=computed,
+        check=check,
     )
 
 
@@ -140,6 +144,17 @@ def _constraint_from_named_node(node: exp.Constraint) -> Constraint | None:
     for e in exprs:
         if isinstance(e, exp.ForeignKey):
             return _fk_constraint(name, e)
+
+    # Check for CHECK constraint
+    for e in exprs:
+        if isinstance(e, exp.CheckColumnConstraint):
+            expr = e.this.sql(dialect="tsql") if e.this is not None else ""
+            return Constraint(
+                type=ConstraintType.CHECK,
+                name=name,
+                columns=[],
+                expression=expr,
+            )
 
     return None
 

@@ -26,7 +26,8 @@ class Column:
     nullable: bool = True
     default: str | None = None
     identity: Identity | None = None
-    computed: str | None = None  # expression for computed columns
+    computed: str | None = None
+    check: str | None = None
 
 
 class ConstraintType(StrEnum):
