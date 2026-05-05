@@ -11,3 +11,5 @@ wheels/
 
 samples/
 outputs/
+.env
+.DS_Store
