@@ -2,10 +2,10 @@
 
 import re
 
-import sqlglot
 import sqlglot.expressions as exp
 
 from tsql_util.parse._refs import extract_object_refs
+from tsql_util.parse.body_format import format_body
 from tsql_util.parse.sqlglot_facade import parse_statements
 from tsql_util.schema import ViewDescription
 
@@ -16,14 +16,6 @@ _VIEW_NAME_RE = re.compile(
     r"(?:\[?([A-Za-z_]\w*)\]?\.)?\[?([A-Za-z_]\w*)\]?",
     re.IGNORECASE,
 )
-
-
-def _format_body(sql: str) -> str:
-    try:
-        result = sqlglot.transpile(sql, read="tsql", write="tsql", pretty=True)
-        return result[0] if result and result[0].strip() else sql.strip()
-    except Exception:
-        return sql.strip()
 
 
 def _extract_select_columns(stmt: exp.Create) -> list[str]:
@@ -41,7 +33,7 @@ def _extract_select_columns(stmt: exp.Create) -> list[str]:
     return cols
 
 
-def parse_view_text(sql: str) -> ViewDescription:
+def parse_view_text(sql: str, *, pretty: bool = True) -> ViewDescription:
     """Parse a CREATE VIEW statement, preserving (and formatting) the full SQL as *body*.
 
     sqlglot may bail on complex SELECT bodies (PIVOT, CROSS APPLY edge cases, etc.).
@@ -72,7 +64,7 @@ def parse_view_text(sql: str) -> ViewDescription:
             schema = m.group(1) or DEFAULT_SCHEMA
             name = m.group(2)
 
-    body = _format_body(sql)
+    body = format_body(sql, pretty=pretty)
     self_qn = f"{schema}.{name}"
     deps = extract_object_refs(body, exclude=self_qn)
     return ViewDescription(

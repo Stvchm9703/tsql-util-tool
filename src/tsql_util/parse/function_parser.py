@@ -2,10 +2,10 @@
 
 import re
 
-import sqlglot
 import sqlglot.expressions as exp
 
 from tsql_util.parse._refs import extract_object_refs
+from tsql_util.parse.body_format import format_body
 from tsql_util.parse.sqlglot_facade import parse_statements
 from tsql_util.schema import FunctionDescription, Parameter
 
@@ -24,15 +24,7 @@ _PARAM_TOKEN_RE = re.compile(
 )
 
 
-def _format_body(sql: str) -> str:
-    try:
-        result = sqlglot.transpile(sql, read="tsql", write="tsql", pretty=True)
-        return result[0] if result and result[0].strip() else sql.strip()
-    except Exception:
-        return sql.strip()
-
-
-def parse_function_text(sql: str) -> FunctionDescription:
+def parse_function_text(sql: str, *, pretty: bool = True) -> FunctionDescription:
     """Parse a CREATE FUNCTION statement, preserving the full raw SQL as *body*.
 
     Uses sqlglot to extract name, schema, and parameters; falls back to regex
@@ -81,7 +73,7 @@ def parse_function_text(sql: str) -> FunctionDescription:
         parameters = _regex_extract_params(sql)
 
     return_type = _extract_return_type(sql)
-    body = _format_body(sql)
+    body = format_body(sql, pretty=pretty)
     self_qn = f"{schema}.{name}"
     deps = extract_object_refs(body, exclude=self_qn)
     return FunctionDescription(

@@ -20,11 +20,16 @@ def parse(
     db_name: str = typer.Option(
         "DefaultDb", "--db-name", help="Database name to record in meta.toml"
     ),
+    pretty_body: bool = typer.Option(
+        True,
+        "--pretty-body/--no-pretty-body",
+        help="Pretty-print view/procedure/function bodies (default: on).",
+    ),
 ) -> None:
     """Parse a directory of .sql DDL files into TOML description files."""
     from tsql_util.parse.orchestrator import parse_directory
 
-    result = parse_directory(ddl_dir, output, db_name=db_name)
+    result = parse_directory(ddl_dir, output, db_name=db_name, pretty_body=pretty_body)
     typer.echo(f"parsed {len(result.objects)} objects to {output}")
     if result.skipped:
         typer.echo(f"skipped {len(result.skipped)} batches:")

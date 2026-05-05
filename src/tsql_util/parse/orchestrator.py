@@ -41,6 +41,7 @@ def parse_directory(
     db_name: str,
     *,
     show_progress: bool = True,
+    pretty_body: bool = True,
 ) -> ParseResult:
     """Walk ddl_dir, parse all .sql files, write TOML description files under output."""
     files = discover_sql_files(ddl_dir)
@@ -64,7 +65,7 @@ def parse_directory(
         for path in files:
             text = read_sql_file(path)
             for batch in split_batches(text):
-                result = _dispatch_batch(batch)
+                result = _dispatch_batch(batch, pretty=pretty_body)
                 if isinstance(result, _CreateDatabase):
                     create_db_sql = batch
                 elif isinstance(result, _Skipped):
@@ -105,7 +106,7 @@ class _Skipped:
     reason: str
 
 
-def _dispatch_batch(batch: str) -> Any:
+def _dispatch_batch(batch: str, *, pretty: bool = True) -> Any:
     """Decide which parser handles this batch.
 
     Returns a parsed object, _CreateDatabase, or _Skipped.
@@ -119,17 +120,17 @@ def _dispatch_batch(batch: str) -> Any:
     # Body-preserving parsers take raw text — handle before AST inspection.
     if head == "VIEW":
         try:
-            return parse_view_text(batch)
+            return parse_view_text(batch, pretty=pretty)
         except Exception as e:  # noqa: BLE001
             return _Skipped(f"view parse error: {e}")
     if head in ("PROCEDURE", "PROC"):
         try:
-            return parse_procedure_text(batch)
+            return parse_procedure_text(batch, pretty=pretty)
         except Exception as e:  # noqa: BLE001
             return _Skipped(f"procedure parse error: {e}")
     if head == "FUNCTION":
         try:
-            return parse_function_text(batch)
+            return parse_function_text(batch, pretty=pretty)
         except Exception as e:  # noqa: BLE001
             return _Skipped(f"function parse error: {e}")
 

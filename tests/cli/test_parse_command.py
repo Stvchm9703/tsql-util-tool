@@ -74,6 +74,37 @@ def test_parse_alias_type_kind_is_alias(tmp_path: Path):
     assert a["type"]["kind"] == "alias"
 
 
+def test_parse_no_pretty_body_preserves_raw_layout(tmp_path: Path):
+    """--no-pretty-body skips sqlglot transpile but still normalizes whitespace."""
+    src = tmp_path / "ddl"
+    src.mkdir()
+    (src / "vw_RawLayout.sql").write_text(
+        "CREATE  VIEW  dbo.vw_RawLayout  AS\n\tSELECT\t1 AS x\n",
+        encoding="utf-8",
+    )
+    out = tmp_path / "out"
+    result = runner.invoke(
+        app,
+        [
+            "parse",
+            str(src),
+            "-o",
+            str(out),
+            "--db-name",
+            "T",
+            "--no-pretty-body",
+        ],
+    )
+    assert result.exit_code == 0, result.stdout
+    body = tomllib.loads((out / "views" / "dbo.vw_RawLayout.toml").read_text())["view"][
+        "body"
+    ]
+    # No tabs after normalization, but the non-canonical "CREATE  VIEW" double-space
+    # is preserved (transpile would have rewritten it to "CREATE VIEW").
+    assert "\t" not in body
+    assert "CREATE  VIEW  dbo.vw_RawLayout  AS" in body
+
+
 def test_parse_with_empty_dir_succeeds(tmp_path: Path):
     empty = tmp_path / "empty_ddl"
     empty.mkdir()
