@@ -1,0 +1,12 @@
+# Auto-generated from tsql-util — do not edit manually.
+from __future__ import annotations
+from dataclasses import dataclass
+{% if table.columns | selectattr("data_type", "match", "(?i)decimal|numeric") | list %}from decimal import Decimal
+{% endif %}{% if table.columns | selectattr("data_type", "match", "(?i)datetime|date(?!time)|time$") | list %}from datetime import datetime, date, time
+{% endif %}
+
+@dataclass
+class {{ table.name | pascal_case }}:
+{% for c in table.columns %}    {{ c.name | snake_case }}: {{ c.data_type | python_type }}{% if c.nullable %} | None = None{% endif %}
+
+{% endfor %}

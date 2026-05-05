@@ -11,5 +11,13 @@ wheels/
 
 samples/
 outputs/
+
+
+# pytest-cov
+.coverage
+htmlcov/
+.pytest_cache/
 .env
+
+*.log
 .DS_Store

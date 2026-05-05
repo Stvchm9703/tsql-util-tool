@@ -1,0 +1,10 @@
+// Auto-generated from tsql-util — do not edit manually.
+using System;
+
+namespace {{ meta.database.name if meta and meta.database else "Database" }}.Dao;
+
+public class {{ table.name | pascal_case }}
+{
+{% for c in table.columns %}    public {{ c.data_type | csharp_type }}{% if c.nullable %}?{% endif %} {{ c.name | pascal_case }} { get; set; }
+{% endfor %}
+}

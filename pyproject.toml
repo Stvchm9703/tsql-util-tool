@@ -1,7 +1,52 @@
 [project]
 name = "tsql-util-tool"
 version = "0.1.0"
-description = "Add your description here"
+description = "T-SQL DDL parse / diff / backup / template-generate CLI for MS SQL 2017"
 readme = "README.md"
 requires-python = ">=3.13"
-dependencies = []
+dependencies = [
+  "typer>=0.12",
+  "rich>=13",
+  "sqlglot>=25",
+  "tomlkit>=0.13",
+  "networkx>=3",
+  "jinja2>=3",
+  "pyodbc>=5.3.0",
+]
+
+[project.scripts]
+tsql-util = "tsql_util.cli:app"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/tsql_util"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+addopts = "--cov=tsql_util --cov-report=term-missing --cov-fail-under=80 -m 'not integration'"
+markers = [
+    "integration: end-to-end tests over the real samples/ corpus (run with: pytest -m integration --no-cov)",
+]
+
+[tool.coverage.run]
+source = ["src/tsql_util"]
+branch = true
+omit = [
+    "src/tsql_util/backup/connector.py",
+    "src/tsql_util/backup/ddl_extractor.py",
+    "src/tsql_util/restore/runner.py",
+]
+
+[tool.coverage.report]
+show_missing = true
+
+[dependency-groups]
+dev = [
+    "pytest>=9.0.3",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.15.12",
+]
