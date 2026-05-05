@@ -38,10 +38,15 @@ def parse_function_text(sql: str) -> FunctionDescription:
     Uses sqlglot to extract name, schema, and parameters; falls back to regex
     when the AST shape does not provide parameter information.
     """
-    stmts = parse_statements(sql)
     schema = DEFAULT_SCHEMA
     name = ""
     parameters: list[Parameter] = []
+
+    stmts: list = []
+    try:
+        stmts = parse_statements(sql)
+    except Exception:  # noqa: BLE001 — body-preserving; rely on regex below
+        stmts = []
 
     for stmt in stmts:
         if not isinstance(stmt, exp.Create):
@@ -92,7 +97,7 @@ def parse_function_text(sql: str) -> FunctionDescription:
 def _regex_extract_name(sql: str) -> tuple[str, str]:
     m = re.search(
         r"CREATE\s+(?:OR\s+ALTER\s+)?FUNCTION\s+"
-        r"(?:\[?([A-Za-z_]\w*)\]?\.)\[?([A-Za-z_]\w*)\]?",
+        r"(?:\[?([A-Za-z_]\w*)\]?\.)?\[?([A-Za-z_]\w*)\]?",
         sql,
         re.IGNORECASE,
     )

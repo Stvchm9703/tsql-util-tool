@@ -12,8 +12,10 @@ from tsql_util.diff.table_diff import (
     ColumnDropped,
     ConstraintAdded,
     ConstraintDropped,
+    TableAdded,
+    TableDropped,
 )
-from tsql_util.schema import Column, ConstraintType
+from tsql_util.schema import Column, ConstraintType, TableDescription
 
 
 def _q(s: str) -> str:
@@ -80,6 +82,41 @@ def _create_index(idx: Any) -> str:
     return sql + ";"
 
 
+def _drop_table(t: TableDescription) -> str:
+    return f"DROP TABLE {_q(t.schema)}.{_q(t.name)};"
+
+
+def _inline_constraint(con: Any) -> str | None:
+    cols = ", ".join(_q(c) for c in con.columns)
+    if con.type == ConstraintType.PRIMARY_KEY:
+        clustered = " CLUSTERED" if con.clustered else " NONCLUSTERED"
+        return f"CONSTRAINT {_q(con.name)} PRIMARY KEY{clustered} ({cols})"
+    if con.type == ConstraintType.UNIQUE:
+        return f"CONSTRAINT {_q(con.name)} UNIQUE ({cols})"
+    if con.type == ConstraintType.FOREIGN_KEY and con.fk is not None:
+        ref_cols = ", ".join(_q(c) for c in con.fk.ref_columns)
+        return (
+            f"CONSTRAINT {_q(con.name)} FOREIGN KEY ({cols})"
+            f" REFERENCES {_q(con.fk.ref_schema)}.{_q(con.fk.ref_table)} ({ref_cols})"
+            f" ON DELETE {con.fk.on_delete} ON UPDATE {con.fk.on_update}"
+        )
+    if con.type == ConstraintType.CHECK and con.expression is not None:
+        return f"CONSTRAINT {_q(con.name)} CHECK ({con.expression})"
+    return None
+
+
+def _create_table(t: TableDescription) -> str:
+    parts: list[str] = []
+    for c in t.columns:
+        parts.append(f"{_q(c.name)} {_col_type_fragment(c)}")
+    for con in t.constraints:
+        line = _inline_constraint(con)
+        if line is not None:
+            parts.append(line)
+    body = ",\n  ".join(parts)
+    return f"CREATE TABLE {_q(t.schema)}.{_q(t.name)} (\n  {body}\n);"
+
+
 def emit_sql(changes: list[Any]) -> str:
     """Produce a single SQL migration string from a list of change records.
 
@@ -95,7 +132,11 @@ def emit_sql(changes: list[Any]) -> str:
     creates: list[str] = []
 
     for c in changes:
-        if isinstance(c, ObjectDropped):
+        if isinstance(c, TableDropped):
+            drops.append(_drop_table(c.table))
+        elif isinstance(c, TableAdded):
+            creates.append(_create_table(c.table))
+        elif isinstance(c, ObjectDropped):
             drops.append(_drop_object(c.obj))
         elif isinstance(c, ObjectReplaced):
             drops.append(_drop_object(c.before))

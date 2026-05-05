@@ -117,6 +117,9 @@ def _make_env(template_dir: Path) -> Environment:
     env.filters["python_type"] = filter_python_type
     env.filters["pascal_case"] = filter_pascal_case
     env.filters["snake_case"] = filter_snake_case
+    env.tests["match"] = lambda value, pattern: bool(
+        re.search(pattern, value if isinstance(value, str) else str(value))
+    )
     return env
 
 
@@ -140,17 +143,22 @@ def render_templates(
 
         out_rel = rel_str[: -len(".j2")]  # strip .j2 suffix
 
-        # Detect per-object template (path contains {{ <singular>.name }})
+        # Detect per-object template (path contains {{ <singular>.name }},
+        # whitespace-tolerant so "{{ table.name }}" and "{{table.name}}" both match).
         matched_key: str | None = None
+        token_re: re.Pattern[str] | None = None
         for plural_key, singular in _SINGULAR.items():
-            if f"{{{{{singular}.name}}}}" in out_rel or f"{{{{{singular}.name}}}}" in rel_str:
+            pat = re.compile(r"\{\{\s*" + re.escape(singular) + r"\.name\s*\}\}")
+            if pat.search(rel_str):
                 matched_key = plural_key
+                token_re = pat
                 break
 
         if matched_key is not None:
             singular = _SINGULAR[matched_key]
+            assert token_re is not None
             for obj in context.get(matched_key, []):
-                obj_out = out_rel.replace(f"{{{{{singular}.name}}}}", obj["name"])
+                obj_out = token_re.sub(obj["name"], out_rel)
                 dest = output_dir / obj_out
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 dest.write_text(

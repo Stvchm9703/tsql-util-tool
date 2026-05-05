@@ -13,9 +13,8 @@ def _column_dict(c: Any) -> dict:
         "name": c.name,
         "data_type": c.data_type,
         "nullable": c.nullable,
+        "default": c.default,
     }
-    if c.default is not None:
-        d["default"] = c.default
     if c.identity is not None:
         d["identity"] = {"seed": c.identity.seed, "increment": c.identity.increment}
     if c.computed is not None:

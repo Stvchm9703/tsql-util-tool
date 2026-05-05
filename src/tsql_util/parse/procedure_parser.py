@@ -32,16 +32,28 @@ def _format_body(sql: str) -> str:
 
 
 def parse_procedure_text(sql: str) -> ProcedureDescription:
-    """Parse a CREATE PROCEDURE statement, preserving the formatted SQL as *body*."""
-    stmts = parse_statements(sql)
+    """Parse a CREATE PROCEDURE statement, preserving the formatted SQL as *body*.
+
+    sqlglot's tsql parser frequently bails on real-world procedure bodies (cursors,
+    nested BEGIN TRY/CATCH, dynamic SQL, OUTPUT clauses, etc.). The parsed AST is
+    only used to extract name + parameter list; the body itself is preserved as
+    raw text. So we make AST extraction best-effort and always succeed via the
+    regex fallback when sqlglot raises.
+    """
     schema = DEFAULT_SCHEMA
     name = ""
     parameters: list[Parameter] = []
 
+    stmts: list = []
+    try:
+        stmts = parse_statements(sql)
+    except Exception:  # noqa: BLE001 — fall through to regex extraction
+        stmts = []
+
     if stmts:
         stmt = stmts[0]
-        sp_node = stmt.this
-        if hasattr(sp_node, "this"):
+        sp_node = getattr(stmt, "this", None)
+        if sp_node is not None and hasattr(sp_node, "this"):
             table_node = sp_node.this
             db_ident = (
                 table_node.args.get("db")
@@ -91,7 +103,7 @@ def parse_procedure_text(sql: str) -> ProcedureDescription:
 def _regex_extract_name(sql: str) -> tuple[str, str]:
     m = re.search(
         r"CREATE\s+(?:OR\s+ALTER\s+)?PROC(?:EDURE)?\s+"
-        r"(?:\[?([A-Za-z_]\w*)\]?\.)\[?([A-Za-z_]\w*)\]?",
+        r"(?:\[?([A-Za-z_]\w*)\]?\.)?\[?([A-Za-z_]\w*)\]?",
         sql,
         re.IGNORECASE,
     )

@@ -38,7 +38,25 @@ class ConstraintDropped:
     constraint: Constraint
 
 
-TableChange = ColumnAdded | ColumnDropped | ColumnAltered | ConstraintAdded | ConstraintDropped
+@dataclass
+class TableAdded:
+    table: TableDescription
+
+
+@dataclass
+class TableDropped:
+    table: TableDescription
+
+
+TableChange = (
+    ColumnAdded
+    | ColumnDropped
+    | ColumnAltered
+    | ConstraintAdded
+    | ConstraintDropped
+    | TableAdded
+    | TableDropped
+)
 
 
 def diff_tables(a: TableDescription, b: TableDescription) -> list[TableChange]:

@@ -13,6 +13,19 @@ from tsql_util.schema import (
 
 DEFAULT_SCHEMA = "dbo"
 
+# T-SQL types that default to length 1 when no length is given.
+_LENGTH_DEFAULT_ONE = {"CHAR", "NCHAR", "BINARY", "VARCHAR", "NVARCHAR", "VARBINARY"}
+
+
+def _normalize_data_type(data_type: str) -> str:
+    """Normalize length-less string/binary types to their T-SQL default length (1)."""
+    base = data_type.strip()
+    if "(" in base:
+        return base
+    if base.upper() in _LENGTH_DEFAULT_ONE:
+        return f"{base}(1)"
+    return base
+
 
 def parse_table(node: exp.Create) -> TableDescription:
     """Parse a sqlglot ``exp.Create`` node (CREATE TABLE) into a ``TableDescription``."""
@@ -31,13 +44,37 @@ def parse_table(node: exp.Create) -> TableDescription:
 
     for defn in schema_node.expressions:
         if isinstance(defn, exp.ColumnDef):
-            columns.append(_column_from_def(defn))
+            col, inline_pk = _column_from_def(defn)
+            columns.append(col)
+            if inline_pk is not None:
+                constraints.append(inline_pk)
         elif isinstance(defn, exp.Constraint):
             c = _constraint_from_named_node(defn)
             if c is not None:
                 constraints.append(c)
                 if c.fk is not None:
                     deps.add(f"{c.fk.ref_schema}.{c.fk.ref_table}")
+
+    # PK columns are implicitly NOT NULL in T-SQL.
+    pk_cols = {
+        col_name
+        for con in constraints
+        if con.type == ConstraintType.PRIMARY_KEY
+        for col_name in con.columns
+    }
+    if pk_cols:
+        columns = [
+            Column(
+                name=c.name,
+                data_type=c.data_type,
+                nullable=False if c.name in pk_cols else c.nullable,
+                default=c.default,
+                identity=c.identity,
+                computed=c.computed,
+                check=c.check,
+            )
+            for c in columns
+        ]
 
     return TableDescription(
         schema=schema,
@@ -48,19 +85,27 @@ def parse_table(node: exp.Create) -> TableDescription:
     )
 
 
-def _column_from_def(defn: exp.ColumnDef) -> Column:
+def _column_from_def(defn: exp.ColumnDef) -> tuple[Column, Constraint | None]:
     name = defn.name
     kind = defn.args.get("kind")
-    data_type = kind.sql(dialect="tsql") if kind is not None else ""
+    raw_type = kind.sql(dialect="tsql") if kind is not None else ""
+    data_type = _normalize_data_type(raw_type)
     nullable = True
     default: str | None = None
     identity: Identity | None = None
     computed: str | None = None
     check: str | None = None
+    inline_pk_name: str | None = None
+    inline_pk_seen = False
 
     for c in defn.constraints or []:
         # Each constraint is wrapped in exp.ColumnConstraint; the actual kind is c.kind
         ck = c.kind if isinstance(c, exp.ColumnConstraint) else c
+        # An inline named constraint may carry a name in the wrapper's `this`.
+        if isinstance(c, exp.ColumnConstraint):
+            wrapper_name = c.args.get("this")
+            if wrapper_name is not None and hasattr(wrapper_name, "name") and wrapper_name.name:
+                inline_pk_name = wrapper_name.name
         if isinstance(ck, exp.NotNullColumnConstraint):
             nullable = False
         elif isinstance(ck, exp.DefaultColumnConstraint):
@@ -75,8 +120,10 @@ def _column_from_def(defn: exp.ColumnDef) -> Column:
             computed = ck.this.sql(dialect="tsql") if ck.this is not None else None
         elif isinstance(ck, exp.CheckColumnConstraint):
             check = ck.this.sql(dialect="tsql") if ck.this is not None else None
+        elif isinstance(ck, exp.PrimaryKeyColumnConstraint):
+            inline_pk_seen = True
 
-    return Column(
+    col = Column(
         name=name,
         data_type=data_type,
         nullable=nullable,
@@ -85,6 +132,16 @@ def _column_from_def(defn: exp.ColumnDef) -> Column:
         computed=computed,
         check=check,
     )
+    inline_pk = (
+        Constraint(
+            type=ConstraintType.PRIMARY_KEY,
+            name=inline_pk_name or f"PK_{name}",
+            columns=[name],
+        )
+        if inline_pk_seen
+        else None
+    )
+    return col, inline_pk
 
 
 def _constraint_from_named_node(node: exp.Constraint) -> Constraint | None:

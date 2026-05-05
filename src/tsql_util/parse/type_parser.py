@@ -75,7 +75,8 @@ def _parse_tvp_columns(body: str) -> list[Column]:
         schema_node = parsed[0].this
         for defn in schema_node.expressions:
             if isinstance(defn, exp.ColumnDef):
-                columns.append(_column_from_def(defn))
+                col, _ = _column_from_def(defn)
+                columns.append(col)
     return columns
 
 
