@@ -78,6 +78,9 @@ def parse_directory(
         if progress is not None:
             progress.stop()
 
+    # Resolve `tbl.*` in view column lists against the parsed tables (FR-2 step 4).
+    _expand_view_stars(objects)
+
     # Write each parsed object via the right writer.
     output.mkdir(parents=True, exist_ok=True)
     parsed_at = build_meta(db_name="_", create_database_sql=None).tool.backup_time
@@ -166,6 +169,37 @@ def _dispatch_batch(batch: str, *, pretty: bool = True) -> Any:
         return _Skipped(f"{kind} parse error: {e}")
 
     return _Skipped(f"unsupported AST kind: {kind!r}")
+
+
+def _expand_view_stars(objects: list[Any]) -> None:
+    """Replace ``tbl.*`` entries in each view's column list with that table's columns.
+
+    Only resolves against tables in *this* parse set; aliases from FROM are
+    matched by alias-name == table-name (the common case in the corpus). When
+    a ``tbl.*`` cannot be resolved the literal is left in place for downstream
+    tools to handle.
+    """
+    from tsql_util.schema import TableDescription, ViewDescription
+
+    tables_by_name: dict[str, TableDescription] = {}
+    for obj in objects:
+        if isinstance(obj, TableDescription):
+            tables_by_name[obj.name.lower()] = obj
+
+    for obj in objects:
+        if not isinstance(obj, ViewDescription):
+            continue
+        if not any(c.endswith(".*") or c == "*" for c in obj.columns):
+            continue
+        expanded: list[str] = []
+        for c in obj.columns:
+            if c.endswith(".*"):
+                tbl = tables_by_name.get(c[:-2].lower())
+                if tbl is not None:
+                    expanded.extend(col.name for col in tbl.columns)
+                    continue
+            expanded.append(c)
+        obj.columns = expanded
 
 
 def _write_object(obj: Any, output: Path, *, parsed_at: str) -> None:

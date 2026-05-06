@@ -6,6 +6,7 @@ import sqlglot.expressions as exp
 
 from tsql_util.parse._refs import extract_object_refs
 from tsql_util.parse.body_format import format_body
+from tsql_util.parse.select_columns import extract_view_columns
 from tsql_util.parse.sqlglot_facade import parse_statements
 from tsql_util.schema import ViewDescription
 
@@ -27,7 +28,14 @@ def _extract_select_columns(stmt: exp.Create) -> list[str]:
         if isinstance(col_expr, exp.Alias):
             cols.append(col_expr.alias)
         elif isinstance(col_expr, exp.Column):
-            cols.append(col_expr.name)
+            # `tbl.*` shows up as Column(this=Star, table=tbl); preserve the prefix
+            # so the orchestrator's post-pass can expand it against parsed tables.
+            if isinstance(col_expr.this, exp.Star):
+                tbl = col_expr.args.get("table")
+                tbl_name = tbl.name if tbl is not None and hasattr(tbl, "name") else ""
+                cols.append(f"{tbl_name}.*" if tbl_name else "*")
+            else:
+                cols.append(col_expr.name)
         elif isinstance(col_expr, exp.Star):
             cols.append("*")
     return cols
@@ -63,6 +71,12 @@ def parse_view_text(sql: str, *, pretty: bool = True) -> ViewDescription:
         if m:
             schema = m.group(1) or DEFAULT_SCHEMA
             name = m.group(2)
+
+    # AST path may yield no columns (Command fallback, complex CTE, etc.) — try the
+    # regex-based extractor as a fallback. The AST path stays primary: when it
+    # succeeds, its result is more authoritative because it sees scoping.
+    if not columns:
+        columns = extract_view_columns(sql)
 
     body = format_body(sql, pretty=pretty)
     self_qn = f"{schema}.{name}"
