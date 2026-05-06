@@ -200,6 +200,50 @@ def _body(conn: "pyodbc.Connection", obj_id: int) -> str:
     return row[0] if row else ""
 
 
+def _module_deps(conn: "pyodbc.Connection", obj_id: int) -> list[str]:
+    """Return sorted unique 'schema.name' refs for a module (view/proc/func)."""
+    cur = conn.cursor()
+    refs: set[str] = set()
+    try:
+        cur.execute(
+            """
+            SELECT DISTINCT
+                ISNULL(referenced_schema_name, 'dbo') AS s,
+                referenced_entity_name AS n
+            FROM sys.sql_expression_dependencies
+            WHERE referencing_id = ? AND referenced_entity_name IS NOT NULL
+            """,
+            obj_id,
+        )
+        for s, n in cur.fetchall():
+            refs.add(f"{s}.{n}")
+    except Exception:
+        pass
+    return sorted(refs)
+
+
+def _param_type_deps(conn: "pyodbc.Connection", obj_id: int) -> list[str]:
+    """Return user-defined types referenced by parameters of an object."""
+    cur = conn.cursor()
+    refs: set[str] = set()
+    try:
+        cur.execute(
+            """
+            SELECT DISTINCT s.name, tp.name
+            FROM sys.parameters p
+            JOIN sys.types tp ON tp.user_type_id = p.user_type_id
+            JOIN sys.schemas s ON s.schema_id = tp.schema_id
+            WHERE p.object_id = ? AND tp.is_user_defined = 1
+            """,
+            obj_id,
+        )
+        for s, n in cur.fetchall():
+            refs.add(f"{s}.{n}")
+    except Exception:
+        pass
+    return sorted(refs)
+
+
 def extract_views(conn: "pyodbc.Connection") -> list[ViewDescription]:
     cur = conn.cursor()
     cur.execute(
@@ -214,8 +258,14 @@ def extract_views(conn: "pyodbc.Connection") -> list[ViewDescription]:
     views = []
     for schema, name, obj_id in cur.fetchall():
         body = _body(conn, obj_id)
+        deps = _module_deps(conn, obj_id)
         views.append(
-            ViewDescription(schema=schema, name=name, body=body)
+            ViewDescription(
+                schema=schema,
+                name=name,
+                body=body,
+                dependencies_references=deps,
+            )
         )
     return views
 
@@ -235,8 +285,15 @@ def extract_procedures(conn: "pyodbc.Connection") -> list[ProcedureDescription]:
     for schema, name, obj_id in cur.fetchall():
         body = _body(conn, obj_id)
         params = _extract_params(conn, obj_id)
+        deps = sorted(set(_module_deps(conn, obj_id)) | set(_param_type_deps(conn, obj_id)))
         procs.append(
-            ProcedureDescription(schema=schema, name=name, body=body, parameters=params)
+            ProcedureDescription(
+                schema=schema,
+                name=name,
+                body=body,
+                parameters=params,
+                dependencies_references=deps,
+            )
         )
     return procs
 
@@ -256,8 +313,15 @@ def extract_functions(conn: "pyodbc.Connection") -> list[FunctionDescription]:
     for schema, name, obj_id in cur.fetchall():
         body = _body(conn, obj_id)
         params = _extract_params(conn, obj_id)
+        deps = sorted(set(_module_deps(conn, obj_id)) | set(_param_type_deps(conn, obj_id)))
         funcs.append(
-            FunctionDescription(schema=schema, name=name, body=body, parameters=params)
+            FunctionDescription(
+                schema=schema,
+                name=name,
+                body=body,
+                parameters=params,
+                dependencies_references=deps,
+            )
         )
     return funcs
 

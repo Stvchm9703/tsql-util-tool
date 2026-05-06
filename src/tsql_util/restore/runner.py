@@ -33,7 +33,9 @@ class RestoreEntry:
 @dataclass
 class RestoreResult:
     created: list[str] = field(default_factory=list)
-    failed: list[tuple[str, str]] = field(default_factory=list)  # (qualified_name, error)
+    failed: list[tuple[str, str]] = field(
+        default_factory=list
+    )  # (qualified_name, error)
     rows_loaded: dict[str, int] = field(default_factory=dict)
     entries: list[RestoreEntry] = field(default_factory=list)
 
@@ -62,6 +64,7 @@ def _progress_ctx(total: int):
             TimeElapsedColumn,
         )
     except ImportError:
+
         def _noop_update(_desc: str) -> None:
             return None
 
@@ -101,13 +104,30 @@ def restore_from_set(
         + list(ds.types.values())
     )
 
-    g = build_dependency_graph(all_objects)
-    try:
-        ordered_names = topological_order(g)
-    except Exception:
-        ordered_names = [obj.qualified_name for obj in all_objects]
-
     obj_map = {obj.qualified_name: obj for obj in all_objects}
+    g = build_dependency_graph(all_objects)
+
+    # Kind priority: tables > synonyms > types > views > functions > procedures.
+    # Within each kind, sort by dependency graph (deps before dependents).
+    kind_priority: list[tuple[str, list[Any]]] = [
+        ("table", list(ds.tables.values())),
+        ("synonym", list(ds.synonyms.values())),
+        ("type", list(ds.types.values())),
+        ("view", list(ds.views.values())),
+        ("function", list(ds.functions.values())),
+        ("procedure", list(ds.procedures.values())),
+    ]
+    try:
+        full_order = topological_order(g)
+        order_index = {qn: i for i, qn in enumerate(full_order)}
+    except Exception:
+        order_index = {obj.qualified_name: i for i, obj in enumerate(all_objects)}
+
+    ordered_names: list[str] = []
+    for _kind, kind_objs in kind_priority:
+        kind_qns = [o.qualified_name for o in kind_objs]
+        kind_qns.sort(key=lambda qn: order_index.get(qn, 1 << 30))
+        ordered_names.extend(kind_qns)
     data_dir = desc_dir / "data"
     total_steps = len(ordered_names) + len(ds.tables)
 
@@ -270,6 +290,12 @@ def _table_ddl(t: Any) -> str:
 
     parts: list[str] = []
     for col in t.columns:
+        if col.computed:
+            expr = col.computed
+            if not (expr.startswith("(") and expr.endswith(")")):
+                expr = f"({expr})"
+            parts.append(f"  [{col.name}] AS {expr}")
+            continue
         tokens = [f"[{col.name}]", col.data_type]
         if col.identity:
             tokens.append(
@@ -286,8 +312,11 @@ def _table_ddl(t: Any) -> str:
         if con.type == ConstraintType.PRIMARY_KEY:
             clustered = " CLUSTERED" if con.clustered else " NONCLUSTERED"
             cols = ", ".join(f"[{c}]" for c in con.columns)
+            # Rewrite PK name to be table-unique (avoids global PK name collisions
+            # like multiple tables shipping a PK named "PK_Id").
+            pk_name = f"pk_id_{t.name}"
             parts.append(
-                f"  CONSTRAINT [{con.name}] PRIMARY KEY{clustered} ({cols})"
+                f"  CONSTRAINT [{pk_name}] PRIMARY KEY{clustered} ({cols})"
             )
         elif con.type == ConstraintType.UNIQUE:
             cols = ", ".join(f"[{c}]" for c in con.columns)
@@ -305,7 +334,7 @@ def _table_ddl(t: Any) -> str:
             parts.append(f"  CONSTRAINT [{con.name}] CHECK ({con.expression})")
 
     body = ",\n".join(parts)
-    return f"CREATE OR REPLACE TABLE [{t.schema}].[{t.name}] (\n{body}\n);"
+    return f"CREATE TABLE [{t.schema}].[{t.name}] (\n{body}\n);"
 
 
 def _load_csv(
