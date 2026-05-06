@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import csv
 import logging
-from dataclasses import dataclass
+from contextlib import contextmanager
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from tsql_util.backup.data_dumper import NULL_SENTINEL
+from tsql_util.describe import layout
 from tsql_util.diff.loader import DescriptionSet, load_description_set
 from tsql_util.parse.dependency import build_dependency_graph, topological_order
 
@@ -19,10 +21,21 @@ log = logging.getLogger(__name__)
 
 
 @dataclass
+class RestoreEntry:
+    name: str
+    kind: str  # "table" | "view" | "procedure" | "function" | "synonym" | "type" | "data"
+    description_path: str
+    status: str  # "created" | "failed" | "loaded"
+    error: str = ""
+    rows: int = 0
+
+
+@dataclass
 class RestoreResult:
-    created: list[str]
-    failed: list[tuple[str, str]]  # (qualified_name, error_message)
-    rows_loaded: dict[str, int]    # qualified_name → row count
+    created: list[str] = field(default_factory=list)
+    failed: list[tuple[str, str]] = field(default_factory=list)  # (qualified_name, error)
+    rows_loaded: dict[str, int] = field(default_factory=dict)
+    entries: list[RestoreEntry] = field(default_factory=list)
 
 
 def restore_from_directory(
@@ -36,6 +49,40 @@ def restore_from_directory(
     return restore_from_set(ds, desc_dir, conn, strict=strict)
 
 
+@contextmanager
+def _progress_ctx(total: int):
+    """Yield (update_fn, set_desc_fn). No-op when rich is unavailable."""
+    try:
+        from rich.progress import (
+            BarColumn,
+            Progress,
+            SpinnerColumn,
+            TaskProgressColumn,
+            TextColumn,
+            TimeElapsedColumn,
+        )
+    except ImportError:
+        def _noop_update(_desc: str) -> None:
+            return None
+
+        yield _noop_update
+        return
+
+    with Progress(
+        SpinnerColumn(),
+        TextColumn("[progress.description]{task.description}"),
+        BarColumn(),
+        TaskProgressColumn(),
+        TimeElapsedColumn(),
+    ) as progress:
+        task = progress.add_task("restore: starting", total=total)
+
+        def _update(desc: str) -> None:
+            progress.update(task, description=desc, advance=1)
+
+        yield _update
+
+
 def restore_from_set(
     ds: DescriptionSet,
     desc_dir: Path,
@@ -43,9 +90,7 @@ def restore_from_set(
     *,
     strict: bool = False,
 ) -> RestoreResult:
-    created: list[str] = []
-    failed: list[tuple[str, str]] = []
-    rows_loaded: dict[str, int] = {}
+    result = RestoreResult()
 
     all_objects: list[Any] = (
         list(ds.tables.values())
@@ -56,7 +101,6 @@ def restore_from_set(
         + list(ds.types.values())
     )
 
-    # Build dep graph and execute in topological order
     g = build_dependency_graph(all_objects)
     try:
         ordered_names = topological_order(g)
@@ -64,59 +108,158 @@ def restore_from_set(
         ordered_names = [obj.qualified_name for obj in all_objects]
 
     obj_map = {obj.qualified_name: obj for obj in all_objects}
-
-    for qn in ordered_names:
-        obj = obj_map.get(qn)
-        if obj is None:
-            continue
-        ddl = _object_ddl(obj)
-        if not ddl:
-            continue
-        cur = conn.cursor()
-        try:
-            cur.execute(ddl)
-            conn.commit()
-            created.append(qn)
-        except Exception as exc:
-            conn.rollback()
-            failed.append((qn, str(exc)))
-            log.warning("Failed to create %s: %s", qn, exc)
-            if strict:
-                raise
-
-    # Reload CSV data for tables
     data_dir = desc_dir / "data"
-    for qn, tbl in ds.tables.items():
-        csv_path = data_dir / f"{tbl.schema}.{tbl.name}.csv"
-        if not csv_path.exists():
-            continue
-        count = _load_csv(conn, tbl.schema, tbl.name, csv_path, strict=strict)
-        rows_loaded[qn] = count
+    total_steps = len(ordered_names) + len(ds.tables)
 
-    return RestoreResult(created=created, failed=failed, rows_loaded=rows_loaded)
+    with _progress_ctx(total=total_steps) as update:
+        for qn in ordered_names:
+            obj = obj_map.get(qn)
+            if obj is None:
+                update(f"skip {qn}")
+                continue
+            kind = _object_kind(obj)
+            desc_path = _description_path(obj, desc_dir)
+            update(f"create [{kind}] {qn}")
+
+            ddl = _object_ddl(obj)
+            if not ddl:
+                continue
+            cur = conn.cursor()
+            try:
+                cur.execute(ddl)
+                conn.commit()
+                result.created.append(qn)
+                result.entries.append(
+                    RestoreEntry(
+                        name=qn,
+                        kind=kind,
+                        description_path=str(desc_path),
+                        status="created",
+                    )
+                )
+            except Exception as exc:
+                conn.rollback()
+                err = str(exc)
+                result.failed.append((qn, err))
+                result.entries.append(
+                    RestoreEntry(
+                        name=qn,
+                        kind=kind,
+                        description_path=str(desc_path),
+                        status="failed",
+                        error=err,
+                    )
+                )
+                log.warning("Failed to create %s: %s", qn, exc)
+                if strict:
+                    raise
+
+        for qn, tbl in ds.tables.items():
+            csv_path = data_dir / f"{tbl.schema}.{tbl.name}.csv"
+            desc_path = layout.table_path(desc_dir, tbl.schema, tbl.name)
+            if not csv_path.exists():
+                update(f"skip data {qn}")
+                continue
+            update(f"load data {qn}")
+            try:
+                count = _load_csv(
+                    conn, tbl.schema, tbl.name, csv_path, strict=strict
+                )
+                result.rows_loaded[qn] = count
+                result.entries.append(
+                    RestoreEntry(
+                        name=qn,
+                        kind="data",
+                        description_path=str(csv_path),
+                        status="loaded",
+                        rows=count,
+                    )
+                )
+            except Exception as exc:
+                err = str(exc)
+                result.failed.append((f"{qn} (data)", err))
+                result.entries.append(
+                    RestoreEntry(
+                        name=qn,
+                        kind="data",
+                        description_path=str(csv_path),
+                        status="failed",
+                        error=err,
+                    )
+                )
+                if strict:
+                    raise
+
+    return result
 
 
-def _object_ddl(obj: Any) -> str | None:
+def _object_kind(obj: Any) -> str:
     from tsql_util.schema import (
+        AliasTypeDescription,
         FunctionDescription,
         ProcedureDescription,
         SynonymDescription,
         TableDescription,
-        ViewDescription,
-        AliasTypeDescription,
         TableTypeDescription,
+        ViewDescription,
     )
 
-    if isinstance(obj, (ViewDescription, ProcedureDescription, FunctionDescription)):
+    if isinstance(obj, TableDescription):
+        return "table"
+    if isinstance(obj, ViewDescription):
+        return "view"
+    if isinstance(obj, ProcedureDescription):
+        return "procedure"
+    if isinstance(obj, FunctionDescription):
+        return "function"
+    if isinstance(obj, SynonymDescription):
+        return "synonym"
+    if isinstance(obj, (AliasTypeDescription, TableTypeDescription)):
+        return "type"
+    return "object"
+
+
+def _description_path(obj: Any, desc_dir: Path) -> Path:
+    kind = _object_kind(obj)
+    schema = getattr(obj, "schema", "")
+    name = getattr(obj, "name", "")
+    mapping = {
+        "table": layout.table_path,
+        "view": layout.view_path,
+        "procedure": layout.procedure_path,
+        "function": layout.function_path,
+        "synonym": layout.synonym_path,
+        "type": layout.type_path,
+    }
+    fn = mapping.get(kind)
+    if fn is None:
+        return desc_dir / f"{schema}.{name}.toml"
+    return fn(desc_dir, schema, name)
+
+
+def _object_ddl(obj: Any) -> str | None:
+    from tsql_util.schema import (
+        AliasTypeDescription,
+        FunctionDescription,
+        ProcedureDescription,
+        SynonymDescription,
+        TableDescription,
+        TableTypeDescription,
+        ViewDescription,
+    )
+
+    if isinstance(
+        obj, (ViewDescription, ProcedureDescription, FunctionDescription)
+    ):
         return obj.body
     if isinstance(obj, SynonymDescription):
         return (
-            f"CREATE SYNONYM [{obj.schema}].[{obj.name}]"
+            f"CREATE OR ALTER SYNONYM [{obj.schema}].[{obj.name}]"
             f" FOR [{obj.target_schema}].[{obj.target_name}];"
         )
     if isinstance(obj, AliasTypeDescription):
         null_str = "NULL" if obj.nullable else "NOT NULL"
-        return f"CREATE TYPE [{obj.schema}].[{obj.name}] FROM {obj.base_type} {null_str};"
+        return f"CREATE OR ALTER TYPE [{obj.schema}].[{obj.name}] FROM {obj.base_type} {null_str};"
     if isinstance(obj, TableDescription):
         return _table_ddl(obj)
     return None
@@ -129,7 +272,9 @@ def _table_ddl(t: Any) -> str:
     for col in t.columns:
         tokens = [f"[{col.name}]", col.data_type]
         if col.identity:
-            tokens.append(f"IDENTITY({col.identity.seed},{col.identity.increment})")
+            tokens.append(
+                f"IDENTITY({col.identity.seed},{col.identity.increment})"
+            )
         tokens.append("NULL" if col.nullable else "NOT NULL")
         if col.default:
             tokens.append(f"DEFAULT {col.default}")
@@ -141,7 +286,9 @@ def _table_ddl(t: Any) -> str:
         if con.type == ConstraintType.PRIMARY_KEY:
             clustered = " CLUSTERED" if con.clustered else " NONCLUSTERED"
             cols = ", ".join(f"[{c}]" for c in con.columns)
-            parts.append(f"  CONSTRAINT [{con.name}] PRIMARY KEY{clustered} ({cols})")
+            parts.append(
+                f"  CONSTRAINT [{con.name}] PRIMARY KEY{clustered} ({cols})"
+            )
         elif con.type == ConstraintType.UNIQUE:
             cols = ", ".join(f"[{c}]" for c in con.columns)
             parts.append(f"  CONSTRAINT [{con.name}] UNIQUE ({cols})")
@@ -158,7 +305,7 @@ def _table_ddl(t: Any) -> str:
             parts.append(f"  CONSTRAINT [{con.name}] CHECK ({con.expression})")
 
     body = ",\n".join(parts)
-    return f"CREATE TABLE [{t.schema}].[{t.name}] (\n{body}\n);"
+    return f"CREATE OR REPLACE TABLE [{t.schema}].[{t.name}] (\n{body}\n);"
 
 
 def _load_csv(
@@ -187,7 +334,10 @@ def _load_csv(
 
         try:
             for row in reader:
-                values = [None if v == NULL_SENTINEL else v for v in (row[c] for c in cols)]
+                values = [
+                    None if v == NULL_SENTINEL else v
+                    for v in (row[c] for c in cols)
+                ]
                 try:
                     cur.execute(sql, values)
                     rows_loaded += 1

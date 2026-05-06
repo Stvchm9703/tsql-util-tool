@@ -1,11 +1,56 @@
+import os
+from datetime import UTC, datetime
 from pathlib import Path
 
 import typer
+from dotenv import load_dotenv
+
+from tsql_util.backup import connector, data_dumper, ddl_extractor
+from tsql_util.describe import writer
+from tsql_util.diff.index_diff import diff_indexes
+from tsql_util.diff.loader import load_description_set
+from tsql_util.diff.object_diff import diff_objects
+from tsql_util.diff.sql_emitter import emit_sql
+from tsql_util.diff.table_diff import TableAdded, TableDropped, diff_tables
+from tsql_util.generate.context import build_context
+from tsql_util.generate.renderer import render_templates
+from tsql_util.parse.meta_parser import build_meta
+from tsql_util.parse.orchestrator import parse_directory
+from tsql_util.restore.runner import restore_from_directory
 
 app = typer.Typer(
     help="T-SQL DDL parse / diff / backup / template-generate utility.",
     no_args_is_help=True,
 )
+load_dotenv()
+
+
+def _print_result_list(
+    title: str, rows: list[tuple[str, str, str, str]]
+) -> None:
+    """Render a result list (kind, name, description_path, error) for a CLI run."""
+    if not rows:
+        return
+    try:
+        from rich.console import Console
+        from rich.table import Table
+
+        console = Console()
+        table = Table(title=title, show_lines=False)
+        table.add_column("Kind", style="cyan", no_wrap=True)
+        table.add_column("Object", style="bold")
+        table.add_column("Description path", overflow="fold")
+        table.add_column("Error", style="red", overflow="fold")
+        for kind, name, path, err in rows:
+            table.add_row(kind, name, path, err or "-")
+        console.print(table)
+    except ImportError:
+        typer.echo(f"\n== {title} ==")
+        for kind, name, path, err in rows:
+            status = "FAILED" if err else "OK"
+            typer.echo(f"  [{status}] {kind} {name}  ->  {path}")
+            if err:
+                typer.echo(f"      error: {err}")
 
 
 @app.command()
@@ -27,9 +72,10 @@ def parse(
     ),
 ) -> None:
     """Parse a directory of .sql DDL files into TOML description files."""
-    from tsql_util.parse.orchestrator import parse_directory
 
-    result = parse_directory(ddl_dir, output, db_name=db_name, pretty_body=pretty_body)
+    result = parse_directory(
+        ddl_dir, output, db_name=db_name, pretty_body=pretty_body
+    )
     typer.echo(f"parsed {len(result.objects)} objects to {output}")
     if result.skipped:
         typer.echo(f"skipped {len(result.skipped)} batches:")
@@ -44,11 +90,6 @@ def diff(
     output: Path = typer.Option(..., "-o", "--output"),
 ) -> None:
     """Diff two description directories; emit ALTER/CREATE/DROP SQL."""
-    from tsql_util.diff.index_diff import diff_indexes
-    from tsql_util.diff.loader import load_description_set
-    from tsql_util.diff.object_diff import diff_objects
-    from tsql_util.diff.sql_emitter import emit_sql
-    from tsql_util.diff.table_diff import TableAdded, TableDropped, diff_tables
 
     ds_a = load_description_set(a)
     ds_b = load_description_set(b)
@@ -75,17 +116,23 @@ def diff(
 @app.command()
 def backup(
     output: Path = typer.Option(..., "-o", "--output", file_okay=False),
-    db_name: str = typer.Option("", "--db-name", help="Override database name in meta"),
+    db_name: str = typer.Option(
+        "", "--db-name", help="Override database name in meta"
+    ),
 ) -> None:
     """Back up a live MS SQL database to a description directory + CSV data."""
-    from datetime import UTC, datetime
-
-    from tsql_util.backup import connector, ddl_extractor, data_dumper
-    from tsql_util.describe import writer
-    from tsql_util.parse.meta_parser import build_meta
 
     output.mkdir(parents=True, exist_ok=True)
     parsed_at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    backup_entries: list[tuple[str, str, str, str]] = []  # (kind, name, path, error)
+
+    def _safe_write(kind: str, name: str, fn) -> None:
+        try:
+            path = fn()
+            backup_entries.append((kind, name, str(path), ""))
+        except Exception as exc:
+            backup_entries.append((kind, name, "", str(exc)))
 
     with connector.connect() as conn:
         tables = ddl_extractor.extract_tables(conn)
@@ -96,20 +143,98 @@ def backup(
         synonyms = ddl_extractor.extract_synonyms(conn)
         alias_types = ddl_extractor.extract_alias_types(conn)
 
-        for t in tables:
-            writer.write_table(t, output, source_path=output, parsed_at=parsed_at)
-        for v in views:
-            writer.write_view(v, output, source_path=output, parsed_at=parsed_at)
-        for p in procs:
-            writer.write_procedure(p, output, source_path=output, parsed_at=parsed_at)
-        for f in funcs:
-            writer.write_function(f, output, source_path=output, parsed_at=parsed_at)
-        for i in indexes:
-            writer.write_index(i, output, source_path=output, parsed_at=parsed_at)
-        for s in synonyms:
-            writer.write_synonym(s, output, source_path=output, parsed_at=parsed_at)
-        for a in alias_types:
-            writer.write_alias_type(a, output, source_path=output, parsed_at=parsed_at)
+        try:
+            from rich.progress import (
+                BarColumn,
+                Progress,
+                SpinnerColumn,
+                TaskProgressColumn,
+                TextColumn,
+                TimeElapsedColumn,
+            )
+            _have_rich = True
+        except ImportError:
+            _have_rich = False
+
+        total = (
+            len(tables) + len(views) + len(procs) + len(funcs)
+            + len(indexes) + len(synonyms) + len(alias_types)
+        )
+
+        def _run_writes(update):
+            for t in tables:
+                update(f"table {t.schema}.{t.name}")
+                _safe_write(
+                    "table", f"{t.schema}.{t.name}",
+                    lambda t=t: writer.write_table(
+                        t, output, source_path=output, parsed_at=parsed_at
+                    ),
+                )
+            for v in views:
+                update(f"view {v.schema}.{v.name}")
+                _safe_write(
+                    "view", f"{v.schema}.{v.name}",
+                    lambda v=v: writer.write_view(
+                        v, output, source_path=output, parsed_at=parsed_at
+                    ),
+                )
+            for p in procs:
+                update(f"procedure {p.schema}.{p.name}")
+                _safe_write(
+                    "procedure", f"{p.schema}.{p.name}",
+                    lambda p=p: writer.write_procedure(
+                        p, output, source_path=output, parsed_at=parsed_at
+                    ),
+                )
+            for f in funcs:
+                update(f"function {f.schema}.{f.name}")
+                _safe_write(
+                    "function", f"{f.schema}.{f.name}",
+                    lambda f=f: writer.write_function(
+                        f, output, source_path=output, parsed_at=parsed_at
+                    ),
+                )
+            for i in indexes:
+                update(f"index {i.schema}.{i.table}.{i.name}")
+                _safe_write(
+                    "index", f"{i.schema}.{i.table}.{i.name}",
+                    lambda i=i: writer.write_index(
+                        i, output, source_path=output, parsed_at=parsed_at
+                    ),
+                )
+            for s in synonyms:
+                update(f"synonym {s.schema}.{s.name}")
+                _safe_write(
+                    "synonym", f"{s.schema}.{s.name}",
+                    lambda s=s: writer.write_synonym(
+                        s, output, source_path=output, parsed_at=parsed_at
+                    ),
+                )
+            for a in alias_types:
+                update(f"type {a.schema}.{a.name}")
+                _safe_write(
+                    "type", f"{a.schema}.{a.name}",
+                    lambda a=a: writer.write_alias_type(
+                        a, output, source_path=output, parsed_at=parsed_at
+                    ),
+                )
+
+        if _have_rich:
+            with Progress(
+                SpinnerColumn(),
+                TextColumn("[progress.description]{task.description}"),
+                BarColumn(),
+                TaskProgressColumn(),
+                TimeElapsedColumn(),
+            ) as progress:
+                task = progress.add_task("backup: writing descriptions", total=total)
+
+                def _update(desc: str) -> None:
+                    progress.update(task, description=f"backup: {desc}", advance=1)
+
+                _run_writes(_update)
+        else:
+            _run_writes(lambda _desc: None)
 
         meta = build_meta(db_name=db_name or "backup", create_database_sql=None)
         writer.write_meta(meta, output)
@@ -117,8 +242,19 @@ def backup(
         table_pairs = [(t.schema, t.name) for t in tables]
         data_dumper.dump_all_tables(conn, table_pairs, output)
 
-    total = len(tables) + len(views) + len(procs) + len(funcs)
-    typer.echo(f"backup complete: {total} objects to {output}")
+    total_objs = len(tables) + len(views) + len(procs) + len(funcs)
+    failed_entries = [e for e in backup_entries if e[3]]
+    typer.echo(
+        f"backup complete: {total_objs} objects to {output}"
+        f" ({len(failed_entries)} failed)"
+    )
+    _print_result_list(
+        "Backup result",
+        [
+            (kind, name, path, err)
+            for (kind, name, path, err) in backup_entries
+        ],
+    )
 
 
 @app.command()
@@ -127,27 +263,35 @@ def restore(
     strict: bool = typer.Option(False, "--strict", help="Abort on first error"),
 ) -> None:
     """Restore a database from a description directory."""
-    from tsql_util.backup import connector
-    from tsql_util.restore.runner import restore_from_directory
+
+    # conn_str = os.getenv("DATABASE_CONNECTION")
+    # print("msg")
+    # print(conn_str)
 
     with connector.connect() as conn:
         result = restore_from_directory(desc_dir, conn, strict=strict)
 
-    typer.echo(f"created {len(result.created)} objects, {len(result.failed)} failed")
-    for qn, err in result.failed:
-        typer.echo(f"  FAILED {qn}: {err}")
+    typer.echo(
+        f"created {len(result.created)} objects, {len(result.failed)} failed"
+    )
+    _print_result_list(
+        "Restore result",
+        [
+            (e.kind, e.name, e.description_path, e.error)
+            for e in result.entries
+        ],
+    )
 
 
 @app.command()
 def generate(
     desc_dir: Path = typer.Argument(..., exists=True, file_okay=False),
-    template: Path = typer.Option(..., "--template", exists=True, file_okay=False),
+    template: Path = typer.Option(
+        ..., "--template", exists=True, file_okay=False
+    ),
     output: Path = typer.Option(..., "-o", "--output", file_okay=False),
 ) -> None:
     """Render description files through Jinja2 templates."""
-    from tsql_util.diff.loader import load_description_set
-    from tsql_util.generate.context import build_context
-    from tsql_util.generate.renderer import render_templates
 
     ds = load_description_set(desc_dir)
     ctx = build_context(ds)
