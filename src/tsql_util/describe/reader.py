@@ -45,6 +45,7 @@ def _column(d: dict) -> Column:
         identity=identity,
         computed=d.get("computed"),
         check=d.get("check"),
+        is_clustered=d.get("is_clustered"),
     )
 
 

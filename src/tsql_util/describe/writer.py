@@ -47,6 +47,8 @@ def _column_table(c: Column):
         col["computed"] = c.computed
     if c.check is not None:
         col["check"] = c.check
+    if c.is_clustered is not None:
+        col["is_clustered"] = c.is_clustered
     return col
 
 

@@ -1,5 +1,7 @@
 """Parse a sqlglot CREATE TABLE AST into a TableDescription dataclass."""
 
+import re
+
 from sqlglot import expressions as exp
 
 from tsql_util.schema import (
@@ -16,6 +18,92 @@ DEFAULT_SCHEMA = "dbo"
 # T-SQL types that default to length 1 when no length is given.
 _LENGTH_DEFAULT_ONE = {"CHAR", "NCHAR", "BINARY", "VARCHAR", "NVARCHAR", "VARBINARY"}
 
+# A *column-level* `PRIMARY KEY CLUSTERED` / `UNIQUE NONCLUSTERED` qualifier that is
+# NOT an index column list (i.e. not followed by "("). sqlglot's tsql dialect can't
+# parse these, so we strip the standalone CLUSTERED/NONCLUSTERED word before parsing.
+_INLINE_INDEX_QUALIFIER_RE = re.compile(
+    r"\b(primary\s+key|unique)\s+(clustered|nonclustered)\b(?!\s*\()",
+    re.IGNORECASE,
+)
+_LEADING_IDENT_RE = re.compile(r"\s*(\[[^\]]+\]|[A-Za-z_]\w*)")
+_NON_COLUMN_HEADS = {"constraint", "primary", "unique", "foreign", "check", "index", "key"}
+
+
+def prepare_table_sql(sql: str) -> tuple[str, dict[str, bool]]:
+    """Make a CREATE TABLE parseable by sqlglot and capture inline CLUSTERED/NONCLUSTERED.
+
+    sqlglot's tsql dialect rejects a column-level ``PRIMARY KEY CLUSTERED`` /
+    ``UNIQUE NONCLUSTERED`` (it expects an index column list ``(...)``). We strip the
+    standalone qualifier so the statement parses, and return a
+    ``{column_name: is_clustered}`` map (True=CLUSTERED, False=NONCLUSTERED) so the
+    flag is not lost. Table-level ``CONSTRAINT ... PRIMARY KEY CLUSTERED (col)`` is
+    left untouched (the negative lookahead skips anything followed by ``(``).
+    """
+    clustered_by_column = _inline_clustered_map(sql)
+    stripped = _INLINE_INDEX_QUALIFIER_RE.sub(r"\1", sql)
+    return stripped, clustered_by_column
+
+
+def _inline_clustered_map(sql: str) -> dict[str, bool]:
+    body = _column_list_body(sql)
+    if body is None:
+        return {}
+    result: dict[str, bool] = {}
+    for segment in _split_top_level(body):
+        m = _INLINE_INDEX_QUALIFIER_RE.search(segment)
+        if m is None:
+            continue
+        head = _LEADING_IDENT_RE.match(segment)
+        if head is None:
+            continue
+        col = head.group(1)
+        if col.startswith("["):
+            col = col[1:-1]
+        # Skip table-level constraint segments (e.g. `constraint PK_x primary key ...`).
+        if col.lower() in _NON_COLUMN_HEADS:
+            continue
+        result[col] = m.group(2).lower() == "clustered"
+    return result
+
+
+def _column_list_body(sql: str) -> str | None:
+    """Return the text between the outermost ``( ... )`` of the column list."""
+    start = sql.find("(")
+    if start == -1:
+        return None
+    depth = 0
+    for i in range(start, len(sql)):
+        ch = sql[i]
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth == 0:
+                return sql[start + 1 : i]
+    return None
+
+
+def _split_top_level(body: str) -> list[str]:
+    """Split a column-list body on commas that sit at parenthesis depth 0."""
+    segments: list[str] = []
+    depth = 0
+    current: list[str] = []
+    for ch in body:
+        if ch == "(":
+            depth += 1
+            current.append(ch)
+        elif ch == ")":
+            depth -= 1
+            current.append(ch)
+        elif ch == "," and depth == 0:
+            segments.append("".join(current))
+            current = []
+        else:
+            current.append(ch)
+    if current:
+        segments.append("".join(current))
+    return segments
+
 
 def _normalize_data_type(data_type: str) -> str:
     """Normalize length-less string/binary types to their T-SQL default length (1)."""
@@ -27,10 +115,18 @@ def _normalize_data_type(data_type: str) -> str:
     return base
 
 
-def parse_table(node: exp.Create) -> TableDescription:
-    """Parse a sqlglot ``exp.Create`` node (CREATE TABLE) into a ``TableDescription``."""
+def parse_table(
+    node: exp.Create, *, clustered_by_column: dict[str, bool] | None = None
+) -> TableDescription:
+    """Parse a sqlglot ``exp.Create`` node (CREATE TABLE) into a ``TableDescription``.
+
+    ``clustered_by_column`` carries the inline CLUSTERED/NONCLUSTERED flag per column
+    (see ``prepare_table_sql``), which sqlglot drops because the qualifier is stripped
+    before parsing.
+    """
     if node.kind != "TABLE":
         raise ValueError(f"expected CREATE TABLE, got {node.kind}")
+    clustered_by_column = clustered_by_column or {}
 
     schema_node = node.this  # exp.Schema wrapping a Table + column/constraint defs
     table_node = schema_node.this  # exp.Table
@@ -44,10 +140,9 @@ def parse_table(node: exp.Create) -> TableDescription:
 
     for defn in schema_node.expressions:
         if isinstance(defn, exp.ColumnDef):
-            col, inline_pk = _column_from_def(defn)
+            col, inline_constraints = _column_from_def(defn, clustered_by_column)
             columns.append(col)
-            if inline_pk is not None:
-                constraints.append(inline_pk)
+            constraints.extend(inline_constraints)
         elif isinstance(defn, exp.Constraint):
             c = _constraint_from_named_node(defn)
             if c is not None:
@@ -72,6 +167,7 @@ def parse_table(node: exp.Create) -> TableDescription:
                 identity=c.identity,
                 computed=c.computed,
                 check=c.check,
+                is_clustered=c.is_clustered,
             )
             for c in columns
         ]
@@ -85,7 +181,9 @@ def parse_table(node: exp.Create) -> TableDescription:
     )
 
 
-def _column_from_def(defn: exp.ColumnDef) -> tuple[Column, Constraint | None]:
+def _column_from_def(
+    defn: exp.ColumnDef, clustered_by_column: dict[str, bool] | None = None
+) -> tuple[Column, list[Constraint]]:
     name = defn.name
     kind = defn.args.get("kind")
     raw_type = kind.sql(dialect="tsql") if kind is not None else ""
@@ -96,16 +194,21 @@ def _column_from_def(defn: exp.ColumnDef) -> tuple[Column, Constraint | None]:
     computed: str | None = None
     check: str | None = None
     inline_pk_name: str | None = None
+    inline_uq_name: str | None = None
     inline_pk_seen = False
+    inline_uq_seen = False
+    # CLUSTERED/NONCLUSTERED qualifier stripped before parsing (see prepare_table_sql).
+    is_clustered = (clustered_by_column or {}).get(name)
 
     for c in defn.constraints or []:
-        # Each constraint is wrapped in exp.ColumnConstraint; the actual kind is c.kind
+        # Each constraint is wrapped in exp.ColumnConstraint; the actual kind is c.kind.
         ck = c.kind if isinstance(c, exp.ColumnConstraint) else c
-        # An inline named constraint may carry a name in the wrapper's `this`.
+        # An inline named constraint carries its name on the same wrapper's `this`.
+        wrapper_name = None
         if isinstance(c, exp.ColumnConstraint):
-            wrapper_name = c.args.get("this")
-            if wrapper_name is not None and hasattr(wrapper_name, "name") and wrapper_name.name:
-                inline_pk_name = wrapper_name.name
+            wn = c.args.get("this")
+            if wn is not None and hasattr(wn, "name") and wn.name:
+                wrapper_name = wn.name
         if isinstance(ck, exp.NotNullColumnConstraint):
             nullable = False
         elif isinstance(ck, exp.DefaultColumnConstraint):
@@ -122,6 +225,12 @@ def _column_from_def(defn: exp.ColumnDef) -> tuple[Column, Constraint | None]:
             check = ck.this.sql(dialect="tsql") if ck.this is not None else None
         elif isinstance(ck, exp.PrimaryKeyColumnConstraint):
             inline_pk_seen = True
+            if wrapper_name:
+                inline_pk_name = wrapper_name
+        elif isinstance(ck, exp.UniqueColumnConstraint):
+            inline_uq_seen = True
+            if wrapper_name:
+                inline_uq_name = wrapper_name
 
     col = Column(
         name=name,
@@ -131,17 +240,28 @@ def _column_from_def(defn: exp.ColumnDef) -> tuple[Column, Constraint | None]:
         identity=identity,
         computed=computed,
         check=check,
+        is_clustered=is_clustered if (inline_pk_seen or inline_uq_seen) else None,
     )
-    inline_pk = (
-        Constraint(
-            type=ConstraintType.PRIMARY_KEY,
-            name=inline_pk_name or f"PK_{name}",
-            columns=[name],
+    inline_constraints: list[Constraint] = []
+    if inline_pk_seen:
+        inline_constraints.append(
+            Constraint(
+                type=ConstraintType.PRIMARY_KEY,
+                name=inline_pk_name or f"PK_{name}",
+                columns=[name],
+                clustered=is_clustered,
+            )
         )
-        if inline_pk_seen
-        else None
-    )
-    return col, inline_pk
+    if inline_uq_seen:
+        inline_constraints.append(
+            Constraint(
+                type=ConstraintType.UNIQUE,
+                name=inline_uq_name or f"UQ_{name}",
+                columns=[name],
+                clustered=is_clustered,
+            )
+        )
+    return col, inline_constraints
 
 
 def _constraint_from_named_node(node: exp.Constraint) -> Constraint | None:

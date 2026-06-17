@@ -13,7 +13,7 @@ DEFAULT_SCHEMA = "dbo"
 
 _RETURNS_RE = re.compile(r"\bRETURNS\s+([\w()\s,]+?)\s+(?:AS\b|BEGIN\b)", re.IGNORECASE)
 _HEADER_RE = re.compile(
-    r"CREATE\s+(?:OR\s+ALTER\s+)?FUNCTION\s+"
+    r"(?:CREATE(?:\s+OR\s+ALTER)?|ALTER)\s+FUNCTION\s+"
     r"(?:\[?[A-Za-z_]\w*\]?\.)?\[?[A-Za-z_]\w*\]?\s*"
     r"\(([^)]*)\)",  # parameter list inside parens
     re.IGNORECASE | re.DOTALL,
@@ -88,7 +88,7 @@ def parse_function_text(sql: str, *, pretty: bool = True) -> FunctionDescription
 
 def _regex_extract_name(sql: str) -> tuple[str, str]:
     m = re.search(
-        r"CREATE\s+(?:OR\s+ALTER\s+)?FUNCTION\s+"
+        r"(?:CREATE(?:\s+OR\s+ALTER)?|ALTER)\s+FUNCTION\s+"
         r"(?:\[?([A-Za-z_]\w*)\]?\.)?\[?([A-Za-z_]\w*)\]?",
         sql,
         re.IGNORECASE,

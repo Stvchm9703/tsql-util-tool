@@ -12,7 +12,7 @@ from tsql_util.schema import Parameter, ProcedureDescription
 DEFAULT_SCHEMA = "dbo"
 
 _HEADER_RE = re.compile(
-    r"CREATE\s+(?:OR\s+ALTER\s+)?PROC(?:EDURE)?\s+"
+    r"(?:CREATE(?:\s+OR\s+ALTER)?|ALTER)\s+PROC(?:EDURE)?\s+"
     r"\(?(?:\[?[A-Za-z_]\w*\]?\.)?\[?[A-Za-z_]\w*\]?\)?"
     r"(.*?)\bAS\b",
     re.IGNORECASE | re.DOTALL,
@@ -94,7 +94,7 @@ def parse_procedure_text(sql: str, *, pretty: bool = True) -> ProcedureDescripti
 
 def _regex_extract_name(sql: str) -> tuple[str, str]:
     m = re.search(
-        r"CREATE\s+(?:OR\s+ALTER\s+)?PROC(?:EDURE)?\s+"
+        r"(?:CREATE(?:\s+OR\s+ALTER)?|ALTER)\s+PROC(?:EDURE)?\s+"
         r"(?:\[?([A-Za-z_]\w*)\]?\.)?\[?([A-Za-z_]\w*)\]?",
         sql,
         re.IGNORECASE,

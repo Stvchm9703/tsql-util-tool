@@ -21,6 +21,8 @@ def _column_dict(c: Any) -> dict:
         d["computed"] = c.computed
     if getattr(c, "check", None) is not None:
         d["check"] = c.check
+    if getattr(c, "is_clustered", None) is not None:
+        d["is_clustered"] = c.is_clustered
     return d
 
 

@@ -28,6 +28,10 @@ class Column:
     identity: Identity | None = None
     computed: str | None = None
     check: str | None = None
+    # Set when the column carries an inline PRIMARY KEY / UNIQUE constraint with an
+    # explicit CLUSTERED / NONCLUSTERED qualifier: True=CLUSTERED, False=NONCLUSTERED,
+    # None=not an inline indexed constraint (or unspecified).
+    is_clustered: bool | None = None
 
 
 class ConstraintType(StrEnum):

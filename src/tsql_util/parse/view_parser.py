@@ -13,7 +13,7 @@ from tsql_util.schema import ViewDescription
 DEFAULT_SCHEMA = "dbo"
 
 _VIEW_NAME_RE = re.compile(
-    r"CREATE\s+(?:OR\s+ALTER\s+)?VIEW\s+"
+    r"(?:CREATE(?:\s+OR\s+ALTER)?|ALTER)\s+VIEW\s+"
     r"(?:\[?([A-Za-z_]\w*)\]?\.)?\[?([A-Za-z_]\w*)\]?",
     re.IGNORECASE,
 )

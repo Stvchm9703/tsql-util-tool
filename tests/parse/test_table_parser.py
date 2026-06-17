@@ -2,10 +2,67 @@ from pathlib import Path
 
 from tsql_util.parse.sql_loader import read_sql_file
 from tsql_util.parse.sqlglot_facade import parse_statements
-from tsql_util.parse.table_parser import parse_table
+from tsql_util.parse.table_parser import parse_table, prepare_table_sql
 from tsql_util.schema import ConstraintType
 
 FIXTURES = Path(__file__).parent.parent / "fixtures" / "ddl" / "tables"
+
+
+def _parse_table_sql(sql: str):
+    prepared, clustered = prepare_table_sql(sql)
+    stmt = parse_statements(prepared)[0]
+    return parse_table(stmt, clustered_by_column=clustered)
+
+
+def test_inline_primary_key_clustered_parses_and_captures_clustered():
+    # sqlglot's tsql dialect rejects column-level `primary key clustered`; the
+    # prepare step strips the qualifier and records it so the table is not skipped.
+    sql = (
+        "create table T (\n"
+        "    Id int identity\n"
+        "        constraint PK_T\n"
+        "            primary key clustered,\n"
+        "    Name nvarchar(50) not null\n"
+        ")"
+    )
+    t = _parse_table_sql(sql)
+    pk = next(c for c in t.constraints if c.type == ConstraintType.PRIMARY_KEY)
+    assert pk.name == "PK_T"
+    assert pk.columns == ["Id"]
+    assert pk.clustered is True
+    id_col = next(c for c in t.columns if c.name == "Id")
+    assert id_col.is_clustered is True
+    assert id_col.nullable is False  # PK columns are implicitly NOT NULL
+
+
+def test_inline_unique_nonclustered_parses_and_captures_nonclustered():
+    sql = (
+        "create table T (\n"
+        "    Id int identity,\n"
+        "    Code nvarchar(50) not null\n"
+        "        constraint UQ_T_Code\n"
+        "            unique nonclustered\n"
+        ")"
+    )
+    t = _parse_table_sql(sql)
+    uq = next(c for c in t.constraints if c.type == ConstraintType.UNIQUE)
+    assert uq.name == "UQ_T_Code"
+    assert uq.columns == ["Code"]
+    assert uq.clustered is False
+    code_col = next(c for c in t.columns if c.name == "Code")
+    assert code_col.is_clustered is False
+
+
+def test_table_level_clustered_constraint_left_untouched():
+    # `... PRIMARY KEY CLUSTERED (Id)` is followed by "(" and must NOT be stripped.
+    sql = "create table T (Id int, constraint PK_T primary key clustered (Id))"
+    prepared, clustered = prepare_table_sql(sql)
+    assert "CLUSTERED (Id)" in prepared or "clustered (Id)" in prepared
+    assert clustered == {}
+    t = parse_table(parse_statements(prepared)[0], clustered_by_column=clustered)
+    pk = next(c for c in t.constraints if c.type == ConstraintType.PRIMARY_KEY)
+    assert pk.clustered is True
+    assert pk.columns == ["Id"]
 
 
 def test_parse_users_table_columns():

@@ -85,32 +85,49 @@ def parse(
 
 @app.command()
 def diff(
-    a: Path = typer.Argument(..., exists=True, file_okay=False),
-    b: Path = typer.Argument(..., exists=True, file_okay=False),
+    source: Path = typer.Argument(
+        ...,
+        exists=True,
+        file_okay=False,
+        metavar="SOURCE",
+        help="Source description dir: the CURRENT db state to migrate FROM.",
+    ),
+    target: Path = typer.Argument(
+        ...,
+        exists=True,
+        file_okay=False,
+        metavar="TARGET",
+        help="Target description dir: the DESIRED db state to migrate TO.",
+    ),
     output: Path = typer.Option(..., "-o", "--output"),
 ) -> None:
-    """Diff two description directories; emit ALTER/CREATE/DROP SQL."""
+    """Diff two description directories and emit a migration script.
 
-    ds_a = load_description_set(a)
-    ds_b = load_description_set(b)
+    The generated SQL migrates SOURCE -> TARGET: run it against the SOURCE
+    database to transform it into the TARGET (migrate-to) database. Objects only
+    in TARGET are CREATEd; objects only in SOURCE are DROPped.
+    """
+
+    ds_source = load_description_set(source)
+    ds_target = load_description_set(target)
 
     changes = []
-    for qn in set(ds_a.tables) | set(ds_b.tables):
-        if qn in ds_a.tables and qn in ds_b.tables:
-            changes.extend(diff_tables(ds_a.tables[qn], ds_b.tables[qn]))
-        elif qn not in ds_a.tables:
-            changes.append(TableAdded(table=ds_b.tables[qn]))
+    for qn in set(ds_source.tables) | set(ds_target.tables):
+        if qn in ds_source.tables and qn in ds_target.tables:
+            changes.extend(diff_tables(ds_source.tables[qn], ds_target.tables[qn]))
+        elif qn not in ds_source.tables:
+            changes.append(TableAdded(table=ds_target.tables[qn]))
         else:
-            changes.append(TableDropped(table=ds_a.tables[qn]))
-    changes.extend(diff_objects(ds_a.views, ds_b.views))
-    changes.extend(diff_objects(ds_a.procedures, ds_b.procedures))
-    changes.extend(diff_objects(ds_a.functions, ds_b.functions))
-    changes.extend(diff_indexes(ds_a.indexes, ds_b.indexes))
+            changes.append(TableDropped(table=ds_source.tables[qn]))
+    changes.extend(diff_objects(ds_source.views, ds_target.views))
+    changes.extend(diff_objects(ds_source.procedures, ds_target.procedures))
+    changes.extend(diff_objects(ds_source.functions, ds_target.functions))
+    changes.extend(diff_indexes(ds_source.indexes, ds_target.indexes))
 
-    sql = emit_sql(changes)
+    sql = emit_sql(changes, source_label=str(source), target_label=str(target))
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(sql, encoding="utf-8")
-    typer.echo(f"wrote migration to {output}")
+    typer.echo(f"wrote migration ({source} -> {target}) to {output}")
 
 
 @app.command()

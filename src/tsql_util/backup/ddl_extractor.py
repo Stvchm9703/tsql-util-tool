@@ -40,7 +40,9 @@ def extract_tables(conn: "pyodbc.Connection") -> list[TableDescription]:
     for schema, name, obj_id in cur.fetchall():
         columns = _extract_columns(conn, obj_id)
         constraints = _extract_constraints(conn, obj_id, schema)
-        deps = [f"{c.fk.ref_schema}.{c.fk.ref_table}" for c in constraints if c.fk]
+        deps = [
+            f"{c.fk.ref_schema}.{c.fk.ref_table}" for c in constraints if c.fk
+        ]
         tables.append(
             TableDescription(
                 schema=schema,
@@ -63,7 +65,8 @@ def _extract_columns(conn: "pyodbc.Connection", obj_id: int) -> list[Column]:
             c.max_length, c.precision, c.scale,
             c.is_nullable,
             c.is_identity,
-            ic.seed_value, ic.increment_value,
+            CAST(ic.seed_value AS BIGINT),
+            CAST(ic.increment_value AS BIGINT),
             dc.definition AS default_expr,
             cc.definition AS computed_expr
         FROM sys.columns c
@@ -78,9 +81,23 @@ def _extract_columns(conn: "pyodbc.Connection", obj_id: int) -> list[Column]:
     )
     cols: list[Column] = []
     for row in cur.fetchall():
-        name, type_name, max_len, prec, scale, is_null, is_id, seed, inc, default_expr, computed = row
+        (
+            name,
+            type_name,
+            max_len,
+            prec,
+            scale,
+            is_null,
+            is_id,
+            seed,
+            inc,
+            default_expr,
+            computed,
+        ) = row
         data_type = _format_type(type_name, max_len, prec, scale)
-        identity = Identity(seed=int(seed), increment=int(inc)) if is_id else None
+        identity = (
+            Identity(seed=int(seed), increment=int(inc)) if is_id else None
+        )
         cols.append(
             Column(
                 name=name,
@@ -172,7 +189,15 @@ def _extract_constraints(
         """,
         obj_id,
     )
-    for name, fk_cols, ref_schema, ref_table, ref_cols, on_delete, on_update in cur.fetchall():
+    for (
+        name,
+        fk_cols,
+        ref_schema,
+        ref_table,
+        ref_cols,
+        on_delete,
+        on_update,
+    ) in cur.fetchall():
         constraints.append(
             Constraint(
                 type=ConstraintType.FOREIGN_KEY,
@@ -285,7 +310,10 @@ def extract_procedures(conn: "pyodbc.Connection") -> list[ProcedureDescription]:
     for schema, name, obj_id in cur.fetchall():
         body = _body(conn, obj_id)
         params = _extract_params(conn, obj_id)
-        deps = sorted(set(_module_deps(conn, obj_id)) | set(_param_type_deps(conn, obj_id)))
+        deps = sorted(
+            set(_module_deps(conn, obj_id))
+            | set(_param_type_deps(conn, obj_id))
+        )
         procs.append(
             ProcedureDescription(
                 schema=schema,
@@ -313,7 +341,10 @@ def extract_functions(conn: "pyodbc.Connection") -> list[FunctionDescription]:
     for schema, name, obj_id in cur.fetchall():
         body = _body(conn, obj_id)
         params = _extract_params(conn, obj_id)
-        deps = sorted(set(_module_deps(conn, obj_id)) | set(_param_type_deps(conn, obj_id)))
+        deps = sorted(
+            set(_module_deps(conn, obj_id))
+            | set(_param_type_deps(conn, obj_id))
+        )
         funcs.append(
             FunctionDescription(
                 schema=schema,
@@ -380,7 +411,16 @@ def extract_indexes(conn: "pyodbc.Connection") -> list[IndexDescription]:
         """
     )
     indexes = []
-    for schema, table, name, is_unique, type_desc, cols_str, inc_str, filter_def in cur.fetchall():
+    for (
+        schema,
+        table,
+        name,
+        is_unique,
+        type_desc,
+        cols_str,
+        inc_str,
+        filter_def,
+    ) in cur.fetchall():
         cols = [
             IndexColumn(name=p.split(":")[0], direction=p.split(":")[1])
             for p in cols_str.split(",")
@@ -429,7 +469,9 @@ def extract_synonyms(conn: "pyodbc.Connection") -> list[SynonymDescription]:
     return syns
 
 
-def extract_alias_types(conn: "pyodbc.Connection") -> list[AliasTypeDescription]:
+def extract_alias_types(
+    conn: "pyodbc.Connection",
+) -> list[AliasTypeDescription]:
     cur = conn.cursor()
     cur.execute(
         """

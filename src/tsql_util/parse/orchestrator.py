@@ -20,7 +20,7 @@ from tsql_util.parse.procedure_parser import parse_procedure_text
 from tsql_util.parse.sql_loader import discover_sql_files, read_sql_file
 from tsql_util.parse.sqlglot_facade import parse_statements, split_batches
 from tsql_util.parse.synonym_parser import parse_synonym
-from tsql_util.parse.table_parser import parse_table
+from tsql_util.parse.table_parser import parse_table, prepare_table_sql
 from tsql_util.parse.type_parser import parse_type
 from tsql_util.parse.view_parser import parse_view_text
 
@@ -32,7 +32,10 @@ class ParseResult:
     skipped: list[tuple[Path, str, str]]  # (path, batch_first_120, reason)
 
 
-_RE_KIND_HEAD = re.compile(r"^\s*create\s+(\w+)", re.IGNORECASE)
+# Matches the object kind for both CREATE and ALTER (incl. CREATE OR ALTER) heads,
+# so `alter procedure` / `alter function` / `alter view` route to the body-preserving
+# parsers instead of falling through to sqlglot (which can't structurally parse them).
+_RE_KIND_HEAD = re.compile(r"^\s*(?:create|alter)\s+(?:or\s+alter\s+)?(\w+)", re.IGNORECASE)
 
 
 def parse_directory(
@@ -137,9 +140,16 @@ def _dispatch_batch(batch: str, *, pretty: bool = True) -> Any:
         except Exception as e:  # noqa: BLE001
             return _Skipped(f"function parse error: {e}")
 
-    # Everything else: try sqlglot AST.
+    # Everything else: try sqlglot AST. CREATE TABLE is preprocessed first because
+    # sqlglot's tsql dialect rejects column-level `PRIMARY KEY CLUSTERED` /
+    # `UNIQUE NONCLUSTERED`; we strip the qualifier (capturing it separately).
+    parse_input = batch
+    clustered_by_column: dict[str, bool] = {}
+    if head == "TABLE":
+        parse_input, clustered_by_column = prepare_table_sql(batch)
+
     try:
-        stmts = parse_statements(batch)
+        stmts = parse_statements(parse_input)
     except Exception as e:  # noqa: BLE001
         return _Skipped(f"sqlglot parse error: {e}")
     if not stmts:
@@ -150,7 +160,7 @@ def _dispatch_batch(batch: str, *, pretty: bool = True) -> Any:
 
     try:
         if kind == "TABLE":
-            return parse_table(node)
+            return parse_table(node, clustered_by_column=clustered_by_column)
         if "INDEX" in kind:
             return parse_index(node)
         if kind == "TYPE":
