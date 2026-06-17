@@ -3,13 +3,31 @@
 // For a full list of overridable settings, and general information on folder-specific settings,
 // see the documentation: https://zed.dev/docs/configuring-zed#settings-files
 {
-  "lsp": {
-    "pyright": {
-      "settings": {
-        "python": {
-          "pythonPath": "./.venv/bin/python",
-        },
-      },
-    },
+  "languages": {
+    "Python": {
+      "language_servers": [
+        // Enable ty and ruff,
+        // Other built-in servers (basedpyright, pyright, pylsp)
+        // are disabled by being omitted from this list.
+        "ty",
+        "ruff",
+        "!pyright"
+      ]
+    }
   },
+  "lsp": {
+    // "pyright": {
+    //   "settings": {
+    //     "python": {
+    //       "pythonPath": "./.venv/bin/python"
+    //     }
+    //   }
+    // },
+    "ty": {
+      "binary": {
+        "path": ".venv/bin/ty",
+        "arguments": ["server"]
+      }
+    }
+  }
 }
