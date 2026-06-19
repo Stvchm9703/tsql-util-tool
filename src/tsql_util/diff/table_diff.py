@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
+from typing import Any
 
-from tsql_util.schema import Column, Constraint, Identifier, TableDescription
+from tsql_util.schema import Column, Constraint, ConstraintType, Identifier, TableDescription
 
 
 @dataclass
@@ -59,6 +61,37 @@ TableChange = (
 )
 
 
+def _normalize_expression(expr: str) -> str:
+    """Normalize whitespace and lowercase a CHECK expression for comparison."""
+    return re.sub(r"\s+", " ", expr.strip()).lower()
+
+
+def _structural_key(con: Constraint) -> Any:
+    """Return a hashable structural identity key for a constraint.
+
+    Two constraints with the same structural key are logically identical even
+    if their auto-generated names differ (e.g. SQL Server hash suffixes like
+    PK__Table__3214EC07CF287F50 vs PK__Table__3214EC07AB123456).
+    """
+    ctype = con.type
+    if ctype == ConstraintType.PRIMARY_KEY or ctype == ConstraintType.UNIQUE:
+        return (ctype, tuple(con.columns), con.clustered)
+    if ctype == ConstraintType.FOREIGN_KEY and con.fk is not None:
+        return (
+            ctype,
+            tuple(con.columns),
+            con.fk.ref_schema,
+            con.fk.ref_table,
+            tuple(con.fk.ref_columns),
+            con.fk.on_delete,
+            con.fk.on_update,
+        )
+    if ctype == ConstraintType.CHECK and con.expression is not None:
+        return (ctype, _normalize_expression(con.expression))
+    # Fallback: use the name so genuinely unnamed/unrecognised constraints still diff
+    return (ctype, con.name)
+
+
 def diff_tables(a: TableDescription, b: TableDescription) -> list[TableChange]:
     """Return ordered list of changes between two TableDescription snapshots."""
     ident = Identifier(schema=b.schema, name=b.name)
@@ -77,15 +110,18 @@ def diff_tables(a: TableDescription, b: TableDescription) -> list[TableChange]:
         elif col != a_cols[name]:
             changes.append(ColumnAltered(table=ident, before=a_cols[name], after=col))
 
-    a_cons = {k.name: k for k in a.constraints}
-    b_cons = {k.name: k for k in b.constraints}
+    # Key constraints by structural identity rather than name to avoid spurious
+    # DROP + ADD for SQL Server auto-generated hash-suffix constraint names that
+    # differ between environments but represent the same logical constraint.
+    a_cons = {_structural_key(k): k for k in a.constraints}
+    b_cons = {_structural_key(k): k for k in b.constraints}
 
-    for name, con in a_cons.items():
-        if name not in b_cons:
+    for key, con in a_cons.items():
+        if key not in b_cons:
             changes.append(ConstraintDropped(table=ident, constraint=con))
 
-    for name, con in b_cons.items():
-        if name not in a_cons:
+    for key, con in b_cons.items():
+        if key not in a_cons:
             changes.append(ConstraintAdded(table=ident, constraint=con))
 
     return changes

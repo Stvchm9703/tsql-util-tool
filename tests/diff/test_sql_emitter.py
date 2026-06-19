@@ -181,3 +181,89 @@ def test_emit_column_with_default():
     col = Column(name="CreatedAt", data_type="DATETIME2", nullable=False, default="SYSUTCDATETIME()")
     sql = emit_sql([ColumnAdded(table=_ident(), column=col)])
     assert "DEFAULT" in sql
+
+
+# ---------------------------------------------------------------------------
+# Richer column ALTER decomposition
+# ---------------------------------------------------------------------------
+
+
+def test_emit_nullability_only_change_uses_alter_column():
+    """Nullability-only change: single ALTER COLUMN with new nullability."""
+    changes = [
+        ColumnAltered(
+            table=_ident(),
+            before=Column(name="Email", data_type="NVARCHAR(255)", nullable=True),
+            after=Column(name="Email", data_type="NVARCHAR(255)", nullable=False),
+        )
+    ]
+    sql = emit_sql(changes)
+    assert "ALTER COLUMN [Email] NVARCHAR(255) NOT NULL" in sql
+    # Only one statement expected — no spurious DEFAULT clause
+    assert sql.count("ALTER COLUMN") == 1
+
+
+def test_emit_type_change_uses_alter_column():
+    """Type change: emits ALTER COLUMN with new type and nullability (no inline DEFAULT)."""
+    changes = [
+        ColumnAltered(
+            table=_ident(),
+            before=Column(name="Code", data_type="VARCHAR(50)", nullable=False),
+            after=Column(name="Code", data_type="NVARCHAR(100)", nullable=False),
+        )
+    ]
+    sql = emit_sql(changes)
+    assert "ALTER COLUMN [Code] NVARCHAR(100) NOT NULL" in sql
+
+
+def test_emit_default_add_emits_add_constraint():
+    """Adding a DEFAULT: emits an ADD CONSTRAINT DEFAULT statement."""
+    changes = [
+        ColumnAltered(
+            table=_ident(),
+            before=Column(name="CreatedAt", data_type="DATETIME2", nullable=False, default=None),
+            after=Column(
+                name="CreatedAt",
+                data_type="DATETIME2",
+                nullable=False,
+                default="SYSUTCDATETIME()",
+            ),
+        )
+    ]
+    sql = emit_sql(changes)
+    # No ALTER COLUMN needed (type and nullability unchanged)
+    assert "DEFAULT SYSUTCDATETIME()" in sql
+    assert "ADD CONSTRAINT" in sql
+    assert "FOR [CreatedAt]" in sql
+
+
+def test_emit_type_and_default_change_decomposes():
+    """Type + default change: emits ALTER COLUMN first, then ADD CONSTRAINT DEFAULT."""
+    changes = [
+        ColumnAltered(
+            table=_ident(),
+            before=Column(name="Val", data_type="INT", nullable=False, default=None),
+            after=Column(name="Val", data_type="BIGINT", nullable=False, default="0"),
+        )
+    ]
+    sql = emit_sql(changes)
+    assert "ALTER COLUMN [Val] BIGINT NOT NULL" in sql
+    assert "DEFAULT 0" in sql
+    assert "FOR [Val]" in sql
+    # ALTER COLUMN should appear before the ADD CONSTRAINT
+    alter_pos = sql.index("ALTER COLUMN")
+    add_pos = sql.index("ADD CONSTRAINT")
+    assert alter_pos < add_pos
+
+
+def test_emit_altered_column_fallback_still_works():
+    """Existing test: combined type+nullability change still emits ALTER COLUMN."""
+    changes = [
+        ColumnAltered(
+            table=_ident(),
+            before=Column(name="Email", data_type="VARCHAR(50)", nullable=True),
+            after=Column(name="Email", data_type="NVARCHAR(255)", nullable=False),
+        )
+    ]
+    sql = emit_sql(changes)
+    assert "ALTER COLUMN [Email] NVARCHAR(255) NOT NULL" in sql
