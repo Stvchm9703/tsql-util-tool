@@ -265,7 +265,7 @@ def test_write_procedure_body_with_crlf_and_triple_blanks_yields_valid_toml(tmp_
     lines = body.split("\n")
     for i in range(len(lines) - 1):
         assert not (lines[i] == "" and lines[i + 1] == ""), (
-            "Found consecutive blank lines in written body at %d, %d" % (i, i + 1)
+            f"Found consecutive blank lines in written body at {i}, {i + 1}"
         )
 
 

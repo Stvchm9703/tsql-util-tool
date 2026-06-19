@@ -125,6 +125,11 @@ def diff(
         help="Target description dir: the DESIRED db state to migrate TO.",
     ),
     output: Path = typer.Option(..., "-o", "--output"),
+    strict: bool = typer.Option(
+        False,
+        "--strict",
+        help="Abort if any description file fails to load (avoids spurious DROPs).",
+    ),
 ) -> None:
     """Diff two description directories and emit a migration script.
 
@@ -135,6 +140,21 @@ def diff(
 
     ds_source = load_description_set(source)
     ds_target = load_description_set(target)
+
+    # A file that exists but fails to parse is silently absent from its set, which
+    # would make the diff treat the object as deleted and emit a spurious DROP with
+    # no CREATE. Surface those load failures so the migration is not trusted blindly.
+    if ds_source.has_errors or ds_target.has_errors:
+        typer.echo(
+            "WARNING: some description files failed to load; the migration may contain"
+            " spurious DROPs for objects that actually exist.",
+            err=True,
+        )
+        for label, ds in (("SOURCE", ds_source), ("TARGET", ds_target)):
+            for path, reason in ds.errors:
+                typer.echo(f"  [{label}] {path}: {reason}", err=True)
+        if strict:
+            raise typer.Exit(code=1)
 
     changes = []
     for qn in set(ds_source.tables) | set(ds_target.tables):

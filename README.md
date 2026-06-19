@@ -273,10 +273,14 @@ handy for trying `diff` and `generate` without a database.
 - [x] Diff two snapshots into a `SOURCE → TARGET` migration script
 - [x] Jinja2 template generation + starter scaffold
 - [x] Prisma schema emission (`--prisma`)
-- [ ] Schema **version check** and `meta.schema_version` migration tooling
-- [ ] Richer column `ALTER` strategies (type widening, nullability, defaults)
-- [ ] Structural body re-indentation for procedures sqlglot can't transpile (see `docs/feature_requests.md`)
-- [ ] Additional generation targets beyond Prisma
+- [x] Schema **version check** (`version-check` command) against `meta.schema_version`
+- [x] Richer column `ALTER` strategies (type change, nullability, default add/drop)
+- [x] Structural constraint identity in `diff` (ignore auto-generated hash names)
+- [x] Body whitespace cleanup before write (blank-line collapse + CR-safe TOML)
+- [x] Robust description loading — surface parse errors instead of silent phantom DROPs
+- [x] Additional generation target: Markdown data dictionary
+- [ ] Wire the data-dictionary emitter to a CLI `generate` format flag
+- [ ] Auto-repair / re-normalize legacy snapshots whose bodies contain raw `\r`
 
 See the [open issues](https://github.com/Stvchm9703/tsql-util-tool/issues) and
 [`docs/feature_requests.md`](docs/feature_requests.md) for the full list.

@@ -26,7 +26,7 @@ if TYPE_CHECKING:
     import pyodbc
 
 
-def extract_tables(conn: "pyodbc.Connection") -> list[TableDescription]:
+def extract_tables(conn: pyodbc.Connection) -> list[TableDescription]:
     cur = conn.cursor()
     tables: list[TableDescription] = []
 
@@ -56,7 +56,7 @@ def extract_tables(conn: "pyodbc.Connection") -> list[TableDescription]:
     return tables
 
 
-def _extract_columns(conn: "pyodbc.Connection", obj_id: int) -> list[Column]:
+def _extract_columns(conn: pyodbc.Connection, obj_id: int) -> list[Column]:
     cur = conn.cursor()
     cur.execute(
         """
@@ -128,7 +128,7 @@ def _format_type(type_name: str, max_len: int, prec: int, scale: int) -> str:
 
 
 def _extract_constraints(
-    conn: "pyodbc.Connection", obj_id: int, schema: str
+    conn: pyodbc.Connection, obj_id: int, schema: str
 ) -> list[Constraint]:
     cur = conn.cursor()
     constraints: list[Constraint] = []
@@ -217,7 +217,7 @@ def _extract_constraints(
     return constraints
 
 
-def _body(conn: "pyodbc.Connection", obj_id: int) -> str:
+def _body(conn: pyodbc.Connection, obj_id: int) -> str:
     cur = conn.cursor()
     cur.execute(
         "SELECT definition FROM sys.sql_modules WHERE object_id = ?", obj_id
@@ -226,7 +226,7 @@ def _body(conn: "pyodbc.Connection", obj_id: int) -> str:
     return row[0] if row else ""
 
 
-def _module_deps(conn: "pyodbc.Connection", obj_id: int) -> list[str]:
+def _module_deps(conn: pyodbc.Connection, obj_id: int) -> list[str]:
     """Return sorted unique 'schema.name' refs for a module (view/proc/func)."""
     cur = conn.cursor()
     refs: set[str] = set()
@@ -248,7 +248,7 @@ def _module_deps(conn: "pyodbc.Connection", obj_id: int) -> list[str]:
     return sorted(refs)
 
 
-def _param_type_deps(conn: "pyodbc.Connection", obj_id: int) -> list[str]:
+def _param_type_deps(conn: pyodbc.Connection, obj_id: int) -> list[str]:
     """Return user-defined types referenced by parameters of an object."""
     cur = conn.cursor()
     refs: set[str] = set()
@@ -270,7 +270,7 @@ def _param_type_deps(conn: "pyodbc.Connection", obj_id: int) -> list[str]:
     return sorted(refs)
 
 
-def extract_views(conn: "pyodbc.Connection") -> list[ViewDescription]:
+def extract_views(conn: pyodbc.Connection) -> list[ViewDescription]:
     cur = conn.cursor()
     cur.execute(
         """
@@ -296,7 +296,7 @@ def extract_views(conn: "pyodbc.Connection") -> list[ViewDescription]:
     return views
 
 
-def extract_procedures(conn: "pyodbc.Connection") -> list[ProcedureDescription]:
+def extract_procedures(conn: pyodbc.Connection) -> list[ProcedureDescription]:
     cur = conn.cursor()
     cur.execute(
         """
@@ -327,7 +327,7 @@ def extract_procedures(conn: "pyodbc.Connection") -> list[ProcedureDescription]:
     return procs
 
 
-def extract_functions(conn: "pyodbc.Connection") -> list[FunctionDescription]:
+def extract_functions(conn: pyodbc.Connection) -> list[FunctionDescription]:
     cur = conn.cursor()
     cur.execute(
         """
@@ -358,7 +358,7 @@ def extract_functions(conn: "pyodbc.Connection") -> list[FunctionDescription]:
     return funcs
 
 
-def _extract_params(conn: "pyodbc.Connection", obj_id: int) -> list[Parameter]:
+def _extract_params(conn: pyodbc.Connection, obj_id: int) -> list[Parameter]:
     cur = conn.cursor()
     cur.execute(
         """
@@ -380,7 +380,7 @@ def _extract_params(conn: "pyodbc.Connection", obj_id: int) -> list[Parameter]:
     ]
 
 
-def extract_indexes(conn: "pyodbc.Connection") -> list[IndexDescription]:
+def extract_indexes(conn: pyodbc.Connection) -> list[IndexDescription]:
     cur = conn.cursor()
     cur.execute(
         """
@@ -443,7 +443,7 @@ def extract_indexes(conn: "pyodbc.Connection") -> list[IndexDescription]:
     return indexes
 
 
-def extract_synonyms(conn: "pyodbc.Connection") -> list[SynonymDescription]:
+def extract_synonyms(conn: pyodbc.Connection) -> list[SynonymDescription]:
     cur = conn.cursor()
     cur.execute(
         """
@@ -471,7 +471,7 @@ def extract_synonyms(conn: "pyodbc.Connection") -> list[SynonymDescription]:
 
 
 def extract_alias_types(
-    conn: "pyodbc.Connection",
+    conn: pyodbc.Connection,
 ) -> list[AliasTypeDescription]:
     cur = conn.cursor()
     cur.execute(

@@ -2,10 +2,7 @@
 
 from __future__ import annotations
 
-import tempfile
 from pathlib import Path
-
-import pytest
 
 from tsql_util.diff.loader import DescriptionSet
 from tsql_util.diff.version import (
@@ -14,7 +11,6 @@ from tsql_util.diff.version import (
     extract_schema_version,
 )
 from tsql_util.schema.meta import SCHEMA_VERSION, DatabaseMeta, ToolMeta
-
 
 # ---------------------------------------------------------------------------
 # check_versions — pure function tests

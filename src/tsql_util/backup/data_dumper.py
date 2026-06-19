@@ -23,7 +23,7 @@ def _encode_value(val: Any) -> str:
 
 
 def dump_table(
-    conn: "pyodbc.Connection",
+    conn: pyodbc.Connection,
     schema: str,
     name: str,
     dest_dir: Path,
@@ -58,13 +58,13 @@ def dump_table(
 
 
 def dump_all_tables(
-    conn: "pyodbc.Connection",
+    conn: pyodbc.Connection,
     tables: list[tuple[str, str]],
     dest_dir: Path,
 ) -> list[Path]:
     """Dump every (schema, name) pair; show rich progress when available."""
     try:
-        from rich.progress import Progress, SpinnerColumn, BarColumn, TaskProgressColumn, TextColumn
+        from rich.progress import BarColumn, Progress, SpinnerColumn, TaskProgressColumn, TextColumn
 
         use_rich = True
     except ImportError:

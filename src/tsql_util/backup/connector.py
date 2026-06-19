@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import os
+from collections.abc import Generator
 from contextlib import contextmanager
-from typing import Generator
 
 import pyodbc
 
@@ -26,7 +26,7 @@ def _build_connection_string() -> str:
 
 
 @contextmanager
-def connect() -> Generator[pyodbc.Connection, None, None]:
+def connect() -> Generator[pyodbc.Connection]:
     """Yield an open pyodbc Connection; close on exit."""
     conn = pyodbc.connect(_build_connection_string(), autocommit=False)
     try:

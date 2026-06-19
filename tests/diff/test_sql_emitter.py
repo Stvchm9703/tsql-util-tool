@@ -13,8 +13,8 @@ from tsql_util.schema import (
     Constraint,
     ConstraintType,
     ForeignKeyRef,
-    Identity,
     Identifier,
+    Identity,
     IndexColumn,
     IndexDescription,
     ProcedureDescription,
@@ -82,8 +82,8 @@ def test_emit_drop_then_create_for_replaced_view():
     )
     sql = emit_sql([ObjectReplaced(before=before, after=after)])
     lines = sql.splitlines()
-    drop_idx = next(i for i, l in enumerate(lines) if "DROP VIEW" in l)
-    create_idx = next(i for i, l in enumerate(lines) if "CREATE VIEW" in l)
+    drop_idx = next(i for i, ln in enumerate(lines) if "DROP VIEW" in ln)
+    create_idx = next(i for i, ln in enumerate(lines) if "CREATE VIEW" in ln)
     assert drop_idx < create_idx
 
 
@@ -212,7 +212,9 @@ def test_emit_column_with_identity():
 
 
 def test_emit_column_with_default():
-    col = Column(name="CreatedAt", data_type="DATETIME2", nullable=False, default="SYSUTCDATETIME()")
+    col = Column(
+        name="CreatedAt", data_type="DATETIME2", nullable=False, default="SYSUTCDATETIME()"
+    )
     sql = emit_sql([ColumnAdded(table=_ident(), column=col)])
     assert "DEFAULT" in sql
 

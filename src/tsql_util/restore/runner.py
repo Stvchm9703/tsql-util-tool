@@ -42,7 +42,7 @@ class RestoreResult:
 
 def restore_from_directory(
     desc_dir: Path,
-    conn: "pyodbc.Connection",
+    conn: pyodbc.Connection,
     *,
     strict: bool = False,
 ) -> RestoreResult:
@@ -89,7 +89,7 @@ def _progress_ctx(total: int):
 def restore_from_set(
     ds: DescriptionSet,
     desc_dir: Path,
-    conn: "pyodbc.Connection",
+    conn: pyodbc.Connection,
     *,
     strict: bool = False,
 ) -> RestoreResult:
@@ -264,7 +264,6 @@ def _object_ddl(obj: Any) -> str | None:
         ProcedureDescription,
         SynonymDescription,
         TableDescription,
-        TableTypeDescription,
         ViewDescription,
     )
 
@@ -338,7 +337,7 @@ def _table_ddl(t: Any) -> str:
 
 
 def _load_csv(
-    conn: "pyodbc.Connection",
+    conn: pyodbc.Connection,
     schema: str,
     name: str,
     csv_path: Path,

@@ -84,7 +84,9 @@ def test_load_types(tmp_path):
     a = AliasTypeDescription(
         schema="dbo", name="Phone", base_type="NVARCHAR(20)", nullable=True, kind="alias"
     )
-    writer.write_alias_type(a, tmp_path, source_path=Path("x.sql"), parsed_at="2024-01-01T00:00:00Z")
+    writer.write_alias_type(
+        a, tmp_path, source_path=Path("x.sql"), parsed_at="2024-01-01T00:00:00Z"
+    )
 
     ds = load_description_set(tmp_path)
     assert "dbo.Phone" in ds.types

@@ -147,7 +147,7 @@ def test_normalize_whitespace_collapses_multiple_blank_lines():
     # No more than one consecutive blank line allowed
     for i in range(len(lines) - 1):
         assert not (lines[i] == "" and lines[i + 1] == ""), (
-            "Found two consecutive blank lines at positions %d, %d" % (i, i + 1)
+            f"Found two consecutive blank lines at positions {i}, {i + 1}"
         )
     assert "SELECT 1" in out
     assert "FROM dbo.Foo" in out
@@ -191,4 +191,4 @@ def test_normalize_whitespace_no_trailing_whitespace_on_any_line():
     src = "SELECT 1   \r\nFROM dbo.Foo \t\r\n\n\nWHERE x = 1  "
     out = normalize_whitespace(src)
     for line in out.split("\n"):
-        assert line == line.rstrip(), "Trailing whitespace found on line: %r" % line
+        assert line == line.rstrip(), f"Trailing whitespace found on line: {line!r}"

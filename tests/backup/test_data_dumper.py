@@ -1,7 +1,7 @@
 """Unit tests for data_dumper.py using a mock cursor."""
 
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 from tsql_util.backup.data_dumper import NULL_SENTINEL, _encode_value, dump_table
 
