@@ -1,6 +1,9 @@
 from dataclasses import dataclass
 from typing import Literal
 
+# Current schema version produced by this tool.
+SCHEMA_VERSION: int = 1
+
 
 @dataclass
 class ToolMeta:

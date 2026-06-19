@@ -1,4 +1,3 @@
-import os
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -12,11 +11,13 @@ from tsql_util.diff.loader import load_description_set
 from tsql_util.diff.object_diff import diff_objects
 from tsql_util.diff.sql_emitter import emit_sql
 from tsql_util.diff.table_diff import TableAdded, TableDropped, diff_tables
+from tsql_util.diff.version import check_versions, extract_schema_version
 from tsql_util.generate.context import build_context
 from tsql_util.generate.renderer import render_templates
 from tsql_util.parse.meta_parser import build_meta
 from tsql_util.parse.orchestrator import parse_directory
 from tsql_util.restore.runner import restore_from_directory
+from tsql_util.schema.meta import SCHEMA_VERSION
 
 app = typer.Typer(
     help="T-SQL DDL parse / diff / backup / template-generate utility.",
@@ -325,3 +326,77 @@ def init_template(
 
     written = scaffold(output)
     typer.echo(f"scaffolded {len(written)} template file(s) to {output}")
+
+
+@app.command("version-check")
+def version_check(
+    source: Path = typer.Argument(
+        ...,
+        exists=True,
+        file_okay=False,
+        metavar="SOURCE",
+        help="Source description directory.",
+    ),
+    target: Path = typer.Argument(
+        ...,
+        exists=True,
+        file_okay=False,
+        metavar="TARGET",
+        help="Target description directory.",
+    ),
+) -> None:
+    """Compare schema versions between two description directories.
+
+    Reports whether the schema_version recorded in each directory matches the
+    tool's current schema version (v{SCHEMA_VERSION}) and whether the two
+    directories are consistent with each other.  Exits non-zero when any
+    version is unknown or drifts from the current tool version.
+    """
+    ds_source = load_description_set(source)
+    ds_target = load_description_set(target)
+
+    src_ver = extract_schema_version(ds_source)
+    tgt_ver = extract_schema_version(ds_target)
+
+    report = check_versions(current=SCHEMA_VERSION, source=src_ver, target=tgt_ver)
+
+    def _fmt(ver: int | None) -> str:
+        if ver is None:
+            return "unknown (no meta.toml or missing tool section)"
+        return str(ver)
+
+    typer.echo(f"Current tool schema version : {report.current}")
+    typer.echo(f"Source schema version       : {_fmt(report.source)}")
+    typer.echo(f"Target schema version       : {_fmt(report.target)}")
+    typer.echo("")
+
+    if report.source_unknown or report.target_unknown:
+        if report.source_unknown:
+            typer.echo("WARNING: source version is unknown — cannot verify compatibility.")
+        if report.target_unknown:
+            typer.echo("WARNING: target version is unknown — cannot verify compatibility.")
+        raise typer.Exit(code=1)
+
+    if report.versions_match and not report.has_drift:
+        typer.echo(f"OK: source and target both match tool version v{report.current}.")
+        raise typer.Exit(code=0)
+
+    issues: list[str] = []
+    if report.source_drifts:
+        issues.append(
+            f"DRIFT: source schema_version={report.source} != tool version={report.current}"
+        )
+    if report.target_drifts:
+        issues.append(
+            f"DRIFT: target schema_version={report.target} != tool version={report.current}"
+        )
+    if not report.versions_match:
+        issues.append(
+            f"MISMATCH: source schema_version={report.source}"
+            f" != target schema_version={report.target}"
+        )
+
+    for issue in issues:
+        typer.echo(issue)
+
+    raise typer.Exit(code=1)
