@@ -29,6 +29,12 @@ class DescriptionSet:
     indexes: dict[str, IndexDescription] = field(default_factory=dict)
     synonyms: dict[str, SynonymDescription] = field(default_factory=dict)
     types: dict[str, AliasTypeDescription | TableTypeDescription] = field(default_factory=dict)
+    errors: list[tuple[Path, str]] = field(default_factory=list)
+
+    @property
+    def has_errors(self) -> bool:
+        """Return True if any description file failed to parse."""
+        return bool(self.errors)
 
 
 def load_description_set(root: Path) -> DescriptionSet:
@@ -52,8 +58,8 @@ def load_description_set(root: Path) -> DescriptionSet:
                 try:
                     obj = read_fn(toml_file)
                     target[obj.qualified_name] = obj
-                except Exception:
-                    pass
+                except Exception as exc:
+                    ds.errors.append((toml_file, repr(exc)))
 
     idx_dir = root / layout.INDEXES_DIR
     if idx_dir.is_dir():
@@ -61,8 +67,8 @@ def load_description_set(root: Path) -> DescriptionSet:
             try:
                 obj = reader.read_index(toml_file)
                 ds.indexes[obj.qualified_name] = obj
-            except Exception:
-                pass
+            except Exception as exc:
+                ds.errors.append((toml_file, repr(exc)))
 
     types_dir = root / layout.TYPES_DIR
     if types_dir.is_dir():
@@ -70,7 +76,7 @@ def load_description_set(root: Path) -> DescriptionSet:
             try:
                 obj = reader.read_type(toml_file)
                 ds.types[obj.qualified_name] = obj
-            except Exception:
-                pass
+            except Exception as exc:
+                ds.errors.append((toml_file, repr(exc)))
 
     return ds
