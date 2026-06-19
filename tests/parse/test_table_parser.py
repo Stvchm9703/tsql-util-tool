@@ -3,6 +3,7 @@ from pathlib import Path
 from tsql_util.parse.sql_loader import read_sql_file
 from tsql_util.parse.sqlglot_facade import parse_statements
 from tsql_util.parse.table_parser import parse_table, prepare_table_sql
+from tsql_util.prisma import build_prisma_schema, emit_prisma
 from tsql_util.schema import ConstraintType
 
 FIXTURES = Path(__file__).parent.parent / "fixtures" / "ddl" / "tables"
@@ -124,3 +125,32 @@ def test_parse_users_dependencies_empty():
     stmt = parse_statements(read_sql_file(FIXTURES / "Users.sql"))[0]
     t = parse_table(stmt)
     assert t.dependencies_references == []
+
+
+def test_bare_identity_no_parens_sets_identity_and_not_null():
+    # `int identity` (bare, no parentheses) must be parsed as Identity(seed=1, increment=1)
+    # and the column must be implicitly NOT NULL.
+    sql = "create table T (Id int identity, X nvarchar(50) not null)"
+    t = _parse_table_sql(sql)
+    id_col = next(c for c in t.columns if c.name == "Id")
+    assert id_col.identity is not None, "bare IDENTITY should set identity"
+    assert id_col.identity.seed == 1
+    assert id_col.identity.increment == 1
+    assert id_col.nullable is False, "identity columns are implicitly NOT NULL"
+
+
+def test_bare_identity_pk_emits_autoincrement_in_prisma():
+    # End-to-end: parse a table with bare `identity` PK, then confirm the
+    # Prisma emitter produces @default(autoincrement()) for that field.
+    sql = (
+        "create table T ("
+        "Id int identity constraint PK_T primary key clustered, "
+        "X int"
+        ")"
+    )
+    t = _parse_table_sql(sql)
+    schema = build_prisma_schema([t], [], [], [])
+    output = emit_prisma(schema)
+    assert "@default(autoincrement())" in output, (
+        f"Expected @default(autoincrement()) in emitted Prisma schema:\n{output}"
+    )

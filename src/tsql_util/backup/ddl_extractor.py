@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from tsql_util.parse.body_format import clean_routine_body
 from tsql_util.schema import (
     AliasTypeDescription,
     Column,
@@ -282,7 +283,7 @@ def extract_views(conn: "pyodbc.Connection") -> list[ViewDescription]:
     )
     views = []
     for schema, name, obj_id in cur.fetchall():
-        body = _body(conn, obj_id)
+        body = clean_routine_body(_body(conn, obj_id), pretty=False)
         deps = _module_deps(conn, obj_id)
         views.append(
             ViewDescription(
@@ -308,7 +309,7 @@ def extract_procedures(conn: "pyodbc.Connection") -> list[ProcedureDescription]:
     )
     procs = []
     for schema, name, obj_id in cur.fetchall():
-        body = _body(conn, obj_id)
+        body = clean_routine_body(_body(conn, obj_id), pretty=False)
         params = _extract_params(conn, obj_id)
         deps = sorted(
             set(_module_deps(conn, obj_id))
@@ -339,7 +340,7 @@ def extract_functions(conn: "pyodbc.Connection") -> list[FunctionDescription]:
     )
     funcs = []
     for schema, name, obj_id in cur.fetchall():
-        body = _body(conn, obj_id)
+        body = clean_routine_body(_body(conn, obj_id), pretty=False)
         params = _extract_params(conn, obj_id)
         deps = sorted(
             set(_module_deps(conn, obj_id))

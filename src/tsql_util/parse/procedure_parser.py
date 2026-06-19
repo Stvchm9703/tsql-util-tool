@@ -5,7 +5,7 @@ import re
 import sqlglot.expressions as exp
 
 from tsql_util.parse._refs import extract_object_refs
-from tsql_util.parse.body_format import format_body
+from tsql_util.parse.body_format import clean_routine_body
 from tsql_util.parse.sqlglot_facade import parse_statements
 from tsql_util.schema import Parameter, ProcedureDescription
 
@@ -80,7 +80,7 @@ def parse_procedure_text(sql: str, *, pretty: bool = True) -> ProcedureDescripti
     if not parameters:
         parameters = _regex_extract_params(sql)
 
-    body = format_body(sql, pretty=pretty)
+    body = clean_routine_body(sql, pretty=pretty)
     self_qn = f"{schema}.{name}"
     deps = extract_object_refs(body, exclude=self_qn)
     return ProcedureDescription(

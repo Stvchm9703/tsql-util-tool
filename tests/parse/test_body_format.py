@@ -2,9 +2,51 @@
 
 from tsql_util.parse.body_format import (
     _structural_reindent,
+    canonicalize_create,
+    clean_routine_body,
     format_body,
     normalize_whitespace,
 )
+
+
+def test_canonicalize_alter_procedure_to_create():
+    assert canonicalize_create("ALTER PROCEDURE dbo.usp_Foo AS SELECT 1").startswith(
+        "CREATE PROCEDURE dbo.usp_Foo"
+    )
+
+
+def test_canonicalize_create_or_alter_function_to_create():
+    assert canonicalize_create("create or alter function dbo.fn_Bar() returns int").startswith(
+        "CREATE FUNCTION dbo.fn_Bar"
+    )
+
+
+def test_canonicalize_normalizes_proc_keyword():
+    assert canonicalize_create("ALTER PROC dbo.usp_Foo AS SELECT 1").startswith(
+        "CREATE PROCEDURE dbo.usp_Foo"
+    )
+
+
+def test_canonicalize_leaves_plain_create_unchanged():
+    src = "CREATE VIEW dbo.V1 AS SELECT 1 AS x"
+    assert canonicalize_create(src) == src
+
+
+def test_canonicalize_ignores_non_routine_text():
+    src = "SELECT 1"
+    assert canonicalize_create(src) == src
+
+
+def test_clean_routine_body_makes_alter_and_create_equivalent():
+    from tsql_util.diff.object_diff import diff_objects
+    from tsql_util.schema import ProcedureDescription
+
+    altered = clean_routine_body("ALTER PROCEDURE dbo.P AS\nSELECT 1", pretty=False)
+    created = clean_routine_body("CREATE PROCEDURE dbo.P AS\nSELECT 1", pretty=False)
+    a = {"dbo.P": ProcedureDescription(schema="dbo", name="P", body=altered)}
+    b = {"dbo.P": ProcedureDescription(schema="dbo", name="P", body=created)}
+    # Same logic scripted as ALTER vs CREATE must NOT register as a difference.
+    assert diff_objects(a, b) == []
 
 
 def test_normalize_whitespace_replaces_tabs_with_four_spaces():

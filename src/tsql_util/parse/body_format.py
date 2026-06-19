@@ -82,3 +82,43 @@ def format_body(sql: str, *, pretty: bool = True) -> str:
         pass
 
     return _structural_reindent(normalize_whitespace(sql))
+
+
+# Canonical leading verb for view/procedure/function definitions. Storing every
+# routine as a plain `CREATE <KIND>` — regardless of whether it was scripted as
+# CREATE, ALTER, or CREATE OR ALTER — lets the diff compare bodies without false
+# positives and lets the migration emitter rewrite the verb deterministically.
+_ROUTINE_HEADER_RE = re.compile(
+    r"^\s*(?:CREATE\s+OR\s+ALTER|CREATE|ALTER)\s+(PROC(?:EDURE)?|FUNCTION|VIEW)\b",
+    re.IGNORECASE,
+)
+_CANONICAL_KEYWORD = {
+    "PROC": "PROCEDURE",
+    "PROCEDURE": "PROCEDURE",
+    "FUNCTION": "FUNCTION",
+    "VIEW": "VIEW",
+}
+
+
+def canonicalize_create(sql: str) -> str:
+    """Rewrite a leading ``CREATE OR ALTER`` / ``ALTER`` routine header to ``CREATE``.
+
+    Also normalizes ``PROC`` → ``PROCEDURE``. Returns the text unchanged when it
+    does not begin with a recognizable view/procedure/function header (e.g. when a
+    comment precedes it).
+    """
+    m = _ROUTINE_HEADER_RE.match(sql)
+    if m is None:
+        return sql
+    keyword = _CANONICAL_KEYWORD[m.group(1).upper()]
+    return f"CREATE {keyword}{sql[m.end():]}"
+
+
+def clean_routine_body(sql: str, *, pretty: bool = True) -> str:
+    """Format + canonicalize a view/procedure/function body for storage and diffing.
+
+    Combines :func:`format_body` (whitespace normalization + optional pretty-print)
+    with :func:`canonicalize_create`, so the same logical routine compares equal
+    whether it was scripted as CREATE, ALTER, or CREATE OR ALTER.
+    """
+    return canonicalize_create(format_body(sql, pretty=pretty))

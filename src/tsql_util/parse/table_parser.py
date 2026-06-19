@@ -219,6 +219,9 @@ def _column_from_def(
             seed = int(seed_node.this) if seed_node is not None else 1
             inc = int(inc_node.this) if inc_node is not None else 1
             identity = Identity(seed=seed, increment=inc)
+        elif isinstance(ck, exp.AutoIncrementColumnConstraint):
+            # Bare `IDENTITY` (no parentheses) — SQL Server defaults: seed=1, increment=1.
+            identity = Identity(seed=1, increment=1)
         elif isinstance(ck, exp.ComputedColumnConstraint):
             computed = ck.this.sql(dialect="tsql") if ck.this is not None else None
         elif isinstance(ck, exp.CheckColumnConstraint):
@@ -231,6 +234,10 @@ def _column_from_def(
             inline_uq_seen = True
             if wrapper_name:
                 inline_uq_name = wrapper_name
+
+    # SQL Server identity columns are implicitly NOT NULL.
+    if identity is not None:
+        nullable = False
 
     col = Column(
         name=name,

@@ -87,10 +87,44 @@ def test_emit_drop_then_create_for_replaced_view():
     assert drop_idx < create_idx
 
 
+def test_emit_replaced_procedure_uses_alter_not_drop_create():
+    before = ProcedureDescription(
+        schema="dbo", name="P1", body="CREATE PROCEDURE dbo.P1 AS SELECT 1"
+    )
+    after = ProcedureDescription(
+        schema="dbo", name="P1", body="CREATE PROCEDURE dbo.P1 AS SELECT 2"
+    )
+    sql = emit_sql([ObjectReplaced(before=before, after=after)])
+    assert "ALTER PROCEDURE dbo.P1" in sql
+    assert "DROP PROCEDURE" not in sql
+    assert "SELECT 2" in sql
+
+
+def test_emit_replaced_function_uses_alter():
+    from tsql_util.schema import FunctionDescription
+
+    before = FunctionDescription(
+        schema="dbo", name="fn1", body="CREATE FUNCTION dbo.fn1() RETURNS int AS BEGIN RETURN 1 END"
+    )
+    after = FunctionDescription(
+        schema="dbo", name="fn1", body="CREATE FUNCTION dbo.fn1() RETURNS int AS BEGIN RETURN 2 END"
+    )
+    sql = emit_sql([ObjectReplaced(before=before, after=after)])
+    assert "ALTER FUNCTION dbo.fn1" in sql
+    assert "DROP FUNCTION" not in sql
+
+
 def test_emit_added_object():
     view = ViewDescription(schema="dbo", name="V1", body="CREATE VIEW dbo.V1 AS SELECT 1 AS x")
     sql = emit_sql([ObjectAdded(obj=view)])
     assert "CREATE VIEW" in sql
+
+
+def test_emit_added_procedure_uses_create():
+    proc = ProcedureDescription(schema="dbo", name="P1", body="CREATE PROCEDURE dbo.P1 AS SELECT 1")
+    sql = emit_sql([ObjectAdded(obj=proc)])
+    assert "CREATE PROCEDURE dbo.P1" in sql
+    assert "ALTER" not in sql
 
 
 def test_emit_dropped_object():

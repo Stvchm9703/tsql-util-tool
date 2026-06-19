@@ -99,10 +99,51 @@ def test_parse_no_pretty_body_preserves_raw_layout(tmp_path: Path):
     body = tomllib.loads((out / "views" / "dbo.vw_RawLayout.toml").read_text())["view"][
         "body"
     ]
-    # No tabs after normalization, but the non-canonical "CREATE  VIEW" double-space
-    # is preserved (transpile would have rewritten it to "CREATE VIEW").
+    # The routine header is always canonicalized (CREATE, single space) so the diff
+    # can compare bodies reliably — but with --no-pretty-body transpile is skipped,
+    # so the rest of the raw layout (the double spaces after the header) survives.
     assert "\t" not in body
-    assert "CREATE  VIEW  dbo.vw_RawLayout  AS" in body
+    assert body.startswith("CREATE VIEW")
+    assert "dbo.vw_RawLayout  AS" in body  # double space preserved → no transpile
+
+
+def test_parse_prisma_flag_writes_schema(tmp_path: Path):
+    out = tmp_path / "out"
+    prisma_path = tmp_path / "schema.prisma"
+    result = runner.invoke(
+        app,
+        [
+            "parse",
+            str(DDL_FIXTURES),
+            "-o",
+            str(out),
+            "--db-name",
+            "TestDb",
+            "--prisma",
+            str(prisma_path),
+        ],
+    )
+    assert result.exit_code == 0, result.stdout
+    assert "wrote prisma schema to" in result.stdout
+    assert prisma_path.exists()
+
+    text = prisma_path.read_text()
+    assert "datasource db {" in text
+    assert 'provider = "sqlserver"' in text
+    assert "model Users {" in text
+    assert '@@schema("dbo")' in text
+    assert 'previewFeatures = ["multiSchema"' in text
+
+
+def test_parse_without_prisma_flag_writes_no_schema(tmp_path: Path):
+    out = tmp_path / "out"
+    result = runner.invoke(
+        app,
+        ["parse", str(DDL_FIXTURES), "-o", str(out), "--db-name", "TestDb"],
+    )
+    assert result.exit_code == 0, result.stdout
+    assert "wrote prisma schema" not in result.stdout
+    assert not (tmp_path / "schema.prisma").exists()
 
 
 def test_parse_with_empty_dir_succeeds(tmp_path: Path):

@@ -16,7 +16,12 @@ from tsql_util.generate.context import build_context
 from tsql_util.generate.renderer import render_templates
 from tsql_util.parse.meta_parser import build_meta
 from tsql_util.parse.orchestrator import parse_directory
+from tsql_util.prisma import build_prisma_schema, emit_prisma
 from tsql_util.restore.runner import restore_from_directory
+from tsql_util.schema.index import IndexDescription
+from tsql_util.schema.table import TableDescription
+from tsql_util.schema.type_ import TableTypeDescription
+from tsql_util.schema.view import ViewDescription
 
 app = typer.Typer(
     help="T-SQL DDL parse / diff / backup / template-generate utility.",
@@ -70,6 +75,11 @@ def parse(
         "--pretty-body/--no-pretty-body",
         help="Pretty-print view/procedure/function bodies (default: on).",
     ),
+    prisma: Path | None = typer.Option(
+        None,
+        "--prisma",
+        help="Also generate a Prisma schema file at PATH (default: off).",
+    ),
 ) -> None:
     """Parse a directory of .sql DDL files into TOML description files."""
 
@@ -81,6 +91,20 @@ def parse(
         typer.echo(f"skipped {len(result.skipped)} batches:")
         for path, head, reason in result.skipped[:10]:
             typer.echo(f"  {path}: {head!s:.60s} -> {reason}")
+
+    if prisma is not None:
+        tables = [o for o in result.objects if isinstance(o, TableDescription)]
+        views = [o for o in result.objects if isinstance(o, ViewDescription)]
+        table_types = [
+            o for o in result.objects if isinstance(o, TableTypeDescription)
+        ]
+        indexes = [o for o in result.objects if isinstance(o, IndexDescription)]
+
+        schema = build_prisma_schema(tables, views, table_types, indexes)
+        text = emit_prisma(schema)
+        prisma.parent.mkdir(parents=True, exist_ok=True)
+        prisma.write_text(text, encoding="utf-8")
+        typer.echo(f"wrote prisma schema to {prisma}")
 
 
 @app.command()

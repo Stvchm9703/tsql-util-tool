@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from tsql_util.diff.index_diff import IndexAdded, IndexDropped, IndexReplaced
@@ -58,6 +59,26 @@ def _drop_object(obj: Any) -> str:
 
 def _create_object(obj: Any) -> str:
     return obj.body.rstrip(";") + ";"
+
+
+_LEADING_CREATE_RE = re.compile(r"^\s*CREATE\b", re.IGNORECASE)
+
+
+def _is_routine(obj: Any) -> bool:
+    """True for procedures/functions — objects that support an in-place ALTER."""
+    from tsql_util.schema import FunctionDescription, ProcedureDescription
+
+    return isinstance(obj, (ProcedureDescription, FunctionDescription))
+
+
+def _alter_object(obj: Any) -> str:
+    """Re-emit a canonical ``CREATE`` routine body as an in-place ``ALTER``.
+
+    Bodies are stored canonicalized to ``CREATE <KIND>`` (see ``clean_routine_body``),
+    so a changed procedure/function is applied with ``ALTER`` rather than DROP+CREATE.
+    """
+    body = obj.body.rstrip(";") + ";"
+    return _LEADING_CREATE_RE.sub("ALTER", body, count=1)
 
 
 def _drop_index(idx: Any) -> str:
@@ -158,8 +179,12 @@ def emit_sql(
         elif isinstance(c, ObjectDropped):
             drops.append(_drop_object(c.obj))
         elif isinstance(c, ObjectReplaced):
-            drops.append(_drop_object(c.before))
-            creates.append(_create_object(c.after))
+            if _is_routine(c.after):
+                # Procedures/functions are altered in place — no DROP+CREATE.
+                creates.append(_alter_object(c.after))
+            else:
+                drops.append(_drop_object(c.before))
+                creates.append(_create_object(c.after))
         elif isinstance(c, ObjectAdded):
             creates.append(_create_object(c.obj))
         elif isinstance(c, IndexDropped):
