@@ -22,12 +22,31 @@ INDENT = "    "  # 4 spaces
 def normalize_whitespace(sql: str) -> str:
     """Tabs → 4 spaces, strip trailing whitespace per line, normalize newlines.
 
+    Also collapses runs of 2+ consecutive blank lines into a single blank line
+    and strips leading/trailing blank lines. Guarantees no ``\\r`` characters
+    and no trailing whitespace on any line remain in the output.
+
     Always safe to call — no semantic changes, only whitespace.
     """
     sql = sql.replace("\r\n", "\n").replace("\r", "\n")
     sql = sql.expandtabs(4)
     lines = [line.rstrip() for line in sql.split("\n")]
-    return "\n".join(lines).strip("\n")
+
+    # Collapse runs of 2+ consecutive blank lines into a single blank line
+    collapsed: list[str] = []
+    blank_run = 0
+    for line in lines:
+        if line == "":
+            blank_run += 1
+            if blank_run <= 1:
+                collapsed.append(line)
+        else:
+            blank_run = 0
+            collapsed.append(line)
+
+    # Strip leading and trailing blank lines
+    result = "\n".join(collapsed).strip("\n")
+    return result
 
 
 _FIRST_TOKEN_RE = re.compile(r"^([A-Za-z_]+)")

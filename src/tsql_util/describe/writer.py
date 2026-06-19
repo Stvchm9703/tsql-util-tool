@@ -10,6 +10,7 @@ from tomlkit import aot, comment, document, inline_table, nl, string, table
 from tomlkit.toml_document import TOMLDocument
 
 from tsql_util.describe import layout
+from tsql_util.parse.body_format import normalize_whitespace
 from tsql_util.schema import (
     AliasTypeDescription,
     Column,
@@ -136,7 +137,7 @@ def write_view(v: ViewDescription, root: Path, source_path: Path, parsed_at: str
     vw["name"] = v.name
     if v.columns:
         vw["columns"] = list(v.columns)
-    vw["body"] = string(v.body, multiline=True)
+    vw["body"] = string(normalize_whitespace(v.body), multiline=True)
     doc["view"] = vw
 
     deps = table()
@@ -163,7 +164,7 @@ def write_procedure(p: ProcedureDescription, root: Path, source_path: Path, pars
             pt["default"] = prm.default
         params.append(pt)
     pr["parameters"] = params
-    pr["body"] = string(p.body, multiline=True)
+    pr["body"] = string(normalize_whitespace(p.body), multiline=True)
     doc["procedure"] = pr
 
     deps = table()
@@ -192,7 +193,7 @@ def write_function(f: FunctionDescription, root: Path, source_path: Path, parsed
             pt["default"] = prm.default
         params.append(pt)
     fn["parameters"] = params
-    fn["body"] = string(f.body, multiline=True)
+    fn["body"] = string(normalize_whitespace(f.body), multiline=True)
     doc["function"] = fn
 
     deps = table()

@@ -232,3 +232,74 @@ def test_write_synonym(tmp_path: Path):
     _, data = _read(out)
     assert data["synonym"]["target_table"] == "Users"
     assert data["synonym"]["target_schema"] == "dbo"
+
+
+# --- Safety-net tests: bodies with \r\n and triple blank lines must produce valid TOML ---
+
+
+def test_write_procedure_body_with_crlf_and_triple_blanks_yields_valid_toml(tmp_path: Path):
+    """A procedure body containing CRLF and multiple blank lines must write valid TOML."""
+    dirty_body = (
+        "CREATE PROCEDURE dbo.Dirty @id INT\r\nAS\r\n"
+        "BEGIN\r\n"
+        "\r\n"
+        "\r\n"
+        "\r\n"
+        "    SELECT @id\r\n"
+        "END\r\n"
+    )
+    p = ProcedureDescription(
+        schema="dbo",
+        name="Dirty",
+        body=dirty_body,
+        parameters=[Parameter(name="@id", data_type="INT", direction="in")],
+        dependencies_references=[],
+    )
+    out = write_procedure(p, tmp_path, source_path=Path("dirty.sql"), parsed_at=PARSED_AT)
+    # Must be re-readable via tomllib (no TOMLDecodeError)
+    text, data = _read(out)
+    assert "\r" not in text, "Written TOML contains raw \\r characters"
+    body = data["procedure"]["body"]
+    assert "\r" not in body
+    # Collapsed blank lines: no two consecutive blank lines
+    lines = body.split("\n")
+    for i in range(len(lines) - 1):
+        assert not (lines[i] == "" and lines[i + 1] == ""), (
+            "Found consecutive blank lines in written body at %d, %d" % (i, i + 1)
+        )
+
+
+def test_write_function_body_with_crlf_yields_valid_toml(tmp_path: Path):
+    """A function body with CRLF line endings must produce valid, readable TOML."""
+    crlf_body = (
+        "CREATE FUNCTION dbo.CrlfFn(@a INT)\r\n"
+        "RETURNS INT\r\nAS\r\nBEGIN\r\n"
+        "    RETURN @a\r\n"
+        "END\r\n"
+    )
+    f = FunctionDescription(
+        schema="dbo",
+        name="CrlfFn",
+        body=crlf_body,
+        parameters=[Parameter(name="@a", data_type="INT", direction="in")],
+        return_type="INT",
+    )
+    out = write_function(f, tmp_path, source_path=Path("crlfn.sql"), parsed_at=PARSED_AT)
+    text, data = _read(out)
+    assert "\r" not in text
+    assert "\r" not in data["function"]["body"]
+
+
+def test_write_view_body_with_crlf_yields_valid_toml(tmp_path: Path):
+    """A view body with CRLF line endings must produce valid, readable TOML."""
+    crlf_body = "CREATE VIEW dbo.CrlfView AS\r\nSELECT Id\r\nFROM dbo.Users\r\n"
+    v = ViewDescription(
+        schema="dbo",
+        name="CrlfView",
+        body=crlf_body,
+        dependencies_references=["dbo.Users"],
+    )
+    out = write_view(v, tmp_path, source_path=Path("cv.sql"), parsed_at=PARSED_AT)
+    text, data = _read(out)
+    assert "\r" not in text
+    assert "\r" not in data["view"]["body"]
