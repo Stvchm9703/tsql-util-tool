@@ -134,3 +134,61 @@ def test_structural_reindent_handles_empty_lines():
 def test_format_body_empty_string_returns_empty():
     assert format_body("", pretty=True) == ""
     assert format_body("   \n\t  ", pretty=True) == ""
+
+
+# --- New tests for blank-line collapsing, CR removal, and idempotency ---
+
+
+def test_normalize_whitespace_collapses_multiple_blank_lines():
+    """Three or more consecutive blank lines should collapse to one blank line."""
+    src = "SELECT 1\n\n\n\nFROM dbo.Foo"
+    out = normalize_whitespace(src)
+    lines = out.split("\n")
+    # No more than one consecutive blank line allowed
+    for i in range(len(lines) - 1):
+        assert not (lines[i] == "" and lines[i + 1] == ""), (
+            "Found two consecutive blank lines at positions %d, %d" % (i, i + 1)
+        )
+    assert "SELECT 1" in out
+    assert "FROM dbo.Foo" in out
+
+
+def test_normalize_whitespace_collapses_two_blank_lines():
+    """Two consecutive blank lines should also collapse to a single blank line."""
+    src = "BEGIN\n\n\nSELECT 1\nEND"
+    out = normalize_whitespace(src)
+    assert "\n\n\n" not in out
+    assert "BEGIN" in out
+    assert "END" in out
+
+
+def test_normalize_whitespace_strips_leading_and_trailing_blank_lines():
+    """Leading and trailing blank lines should be removed."""
+    src = "\n\nSELECT 1\nFROM dbo.Foo\n\n"
+    out = normalize_whitespace(src)
+    assert not out.startswith("\n")
+    assert not out.endswith("\n")
+    assert out == "SELECT 1\nFROM dbo.Foo"
+
+
+def test_normalize_whitespace_removes_cr_characters():
+    """Carriage-return characters must never appear in the output."""
+    src = "SELECT 1\r\nFROM dbo.Foo\rWHERE x = 1"
+    out = normalize_whitespace(src)
+    assert "\r" not in out
+
+
+def test_normalize_whitespace_idempotent():
+    """Calling normalize_whitespace twice produces the same result as calling it once."""
+    src = "SELECT\t1\r\n\n\n\nFROM  dbo.Foo   \r\n"
+    once = normalize_whitespace(src)
+    twice = normalize_whitespace(once)
+    assert once == twice
+
+
+def test_normalize_whitespace_no_trailing_whitespace_on_any_line():
+    """No line in the output should have trailing whitespace."""
+    src = "SELECT 1   \r\nFROM dbo.Foo \t\r\n\n\nWHERE x = 1  "
+    out = normalize_whitespace(src)
+    for line in out.split("\n"):
+        assert line == line.rstrip(), "Trailing whitespace found on line: %r" % line
