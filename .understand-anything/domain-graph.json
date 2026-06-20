@@ -1,0 +1,474 @@
+{
+  "version": "1.0.0",
+  "project": {
+    "name": "tsql-util-tool",
+    "languages": ["Python"],
+    "frameworks": ["Typer (CLI)", "sqlglot", "Jinja2", "pyodbc", "tomlkit", "networkx", "rich"],
+    "description": "T-SQL DDL parse / diff / backup / template-generate CLI for MS SQL 2017. Snapshot, diff, back up, restore, and generate code from Microsoft SQL Server schemas, all from one CLI built around a TOML 'description file' intermediate representation.",
+    "analyzedAt": "2026-06-19T17:24:56Z",
+    "gitCommitHash": "c66f899441e06fea6c162616fe22ff9ac78f69db"
+  },
+  "nodes": [
+    {
+      "id": "domain:schema-description-model",
+      "type": "domain",
+      "name": "Schema Description Model & Persistence",
+      "summary": "The shared intermediate representation of the tool: schema description dataclasses (Table/View/Procedure/Function/Index/Synonym/AliasType/TableType descriptions plus DatabaseMeta) and their round-trip to a directory of TOML 'description files'. This cross-cutting domain underpins almost every other flow, which either produces or consumes this representation.",
+      "tags": ["schema", "intermediate-representation", "toml", "persistence", "dataclasses"],
+      "complexity": "moderate",
+      "domainMeta": {
+        "entities": ["TableDescription", "ViewDescription", "ProcedureDescription", "FunctionDescription", "IndexDescription", "SynonymDescription", "AliasTypeDescription", "TableTypeDescription", "DatabaseMeta", "DescriptionSet"],
+        "businessRules": ["Every schema object serializes to exactly one TOML description file in a stable directory layout", "DatabaseMeta records the schema_version that downstream version-check validates", "DescriptionSet is the in-memory load of a description directory consumed by diff and generate"],
+        "crossDomainInteractions": ["Produced by DDL Parsing & Snapshotting and Live Database Backup & Restore", "Consumed by Schema Diff & Migration, Code & Doc Generation, and Restore"]
+      }
+    },
+    {
+      "id": "domain:ddl-parsing-snapshotting",
+      "type": "domain",
+      "name": "DDL Parsing & Snapshotting",
+      "summary": "Parses a directory of .sql DDL files into the canonical TOML description-file snapshot. Splits GO batches, dispatches per object type to body-preserving parsers, builds DatabaseMeta, and topologically orders objects by dependency before writing.",
+      "tags": ["parsing", "ddl", "sqlglot", "snapshot", "topological-order"],
+      "complexity": "complex",
+      "domainMeta": {
+        "entities": ["SQL DDL file", "GO batch", "DatabaseMeta", "dependency graph", "description file"],
+        "businessRules": ["Routine bodies are preserved (optionally pretty-printed) rather than rewritten", "Objects are emitted in topological dependency order via networkx", "Each parsed object type is dispatched to a dedicated parser"],
+        "crossDomainInteractions": ["Produces the description-file directory consumed by Diff, Generation, and Restore", "Optionally hands parsed tables/views/table-types/indexes to Code & Doc Generation for Prisma emission"]
+      }
+    },
+    {
+      "id": "domain:schema-diff-migration",
+      "type": "domain",
+      "name": "Schema Diff & Migration",
+      "summary": "Compares two description directories and emits an ordered T-SQL migration script that migrates SOURCE to TARGET, and validates recorded schema_version against the tool's current version. Diffs tables column/constraint-wise, replaces view/proc/function bodies wholesale, and drop+recreates indexes.",
+      "tags": ["diff", "migration", "t-sql", "versioning", "alter"],
+      "complexity": "complex",
+      "domainMeta": {
+        "entities": ["DescriptionSet", "table column/constraint diff", "object body diff", "index diff", "schema_version", "migration script"],
+        "businessRules": ["Views, procedures and functions are migrated by whole-body replace", "Indexes are migrated by drop+recreate", "Migration statements are emitted in dependency-safe order (ALTER/CREATE/DROP)", "version-check exits non-zero on unknown version or schema_version drift"],
+        "crossDomainInteractions": ["Consumes the description-file directories produced by Parsing and Backup", "Reads schema_version from DatabaseMeta in the Schema Description Model"]
+      }
+    },
+    {
+      "id": "domain:live-database-backup-restore",
+      "type": "domain",
+      "name": "Live Database Backup & Restore",
+      "summary": "Connects to a live MS SQL database via pyodbc to back up schema and data, and to restore a database by replaying a description directory. Backup extracts objects from sys.* catalog views and dumps table rows to CSV; restore replays description files against a live connection.",
+      "tags": ["backup", "restore", "pyodbc", "live-database", "csv"],
+      "complexity": "complex",
+      "domainMeta": {
+        "entities": ["live SQL connection", "sys.* catalog views", "description file", "CSV data dump", "created/failed object report"],
+        "businessRules": ["Credentials are supplied via environment variables", "Binary column values are base64-encoded and NULLs use a sentinel in CSV", "Restore reports created vs failed objects per run"],
+        "crossDomainInteractions": ["Backup produces the description-file directory (plus CSV data) consumed by Diff, Generation, and Restore", "Restore consumes a description directory loaded via the Schema Description Model"]
+      }
+    },
+    {
+      "id": "domain:code-doc-generation",
+      "type": "domain",
+      "name": "Code & Doc Generation",
+      "summary": "Renders description files into downstream artifacts: Jinja2-templated output (with T-SQL to C# type-mapping filters), a Markdown data dictionary, Prisma schema models, and starter template scaffolding. Turns the schema snapshot into code and documentation.",
+      "tags": ["generation", "jinja2", "prisma", "documentation", "type-mapping"],
+      "complexity": "moderate",
+      "domainMeta": {
+        "entities": ["DescriptionSet", "render context", "Jinja2 template", "Prisma model", "data dictionary", "starter template"],
+        "businessRules": ["DescriptionSet is converted to a plain-dict render context before templating", "Templates use T-SQL to C# type-mapping filters", "Prisma emission maps tables/views/table-types/indexes through a dedicated type map"],
+        "crossDomainInteractions": ["Consumes the description-file directories produced by Parsing and Backup", "Receives parsed objects directly from DDL Parsing during --prisma generation"]
+      }
+    },
+
+    {
+      "id": "flow:parse-ddl-directory",
+      "type": "flow",
+      "name": "Parse DDL Directory",
+      "summary": "Parses a directory of .sql DDL files into a TOML description-file snapshot, optionally also emitting a Prisma schema. Orchestrates discovery, batch splitting, per-object parsing, meta building, body formatting, dependency ordering, and writing.",
+      "tags": ["parse", "cli", "ddl", "snapshot"],
+      "complexity": "complex",
+      "domainMeta": {
+        "entryPoint": "tsql-util parse DDL-DIR -o OUTPUT [--db-name] [--pretty-body/--no-pretty-body] [--prisma PATH]",
+        "entryType": "cli"
+      }
+    },
+    {
+      "id": "flow:diff-descriptions",
+      "type": "flow",
+      "name": "Diff Descriptions",
+      "summary": "Diffs two description directories and emits a T-SQL migration script that migrates SOURCE to TARGET, covering table column/constraint changes, whole-body object replacement, and index drop+recreate.",
+      "tags": ["diff", "cli", "migration", "t-sql"],
+      "complexity": "complex",
+      "domainMeta": {
+        "entryPoint": "tsql-util diff SOURCE TARGET -o OUTPUT [--strict]",
+        "entryType": "cli"
+      }
+    },
+    {
+      "id": "flow:version-check",
+      "type": "flow",
+      "name": "Version Check",
+      "summary": "Compares the recorded schema_version in each description directory against the tool's current SCHEMA_VERSION and against each other, reporting drift or mismatch and exiting non-zero on unknown version or drift.",
+      "tags": ["version-check", "cli", "versioning", "drift"],
+      "complexity": "simple",
+      "domainMeta": {
+        "entryPoint": "tsql-util version-check SOURCE TARGET",
+        "entryType": "cli"
+      }
+    },
+    {
+      "id": "flow:backup-live-database",
+      "type": "flow",
+      "name": "Backup Live Database",
+      "summary": "Backs up a live MS SQL database to a description directory plus CSV data: connects via pyodbc, extracts schema objects from sys.* catalog views, writes TOML description files, and dumps table rows to CSV.",
+      "tags": ["backup", "cli", "pyodbc", "csv"],
+      "complexity": "complex",
+      "domainMeta": {
+        "entryPoint": "tsql-util backup -o OUTPUT [--db-name]",
+        "entryType": "cli"
+      }
+    },
+    {
+      "id": "flow:restore-database",
+      "type": "flow",
+      "name": "Restore Database",
+      "summary": "Restores a database from a description directory by replaying its objects against a live pyodbc connection, reporting which objects were created and which failed.",
+      "tags": ["restore", "cli", "pyodbc"],
+      "complexity": "moderate",
+      "domainMeta": {
+        "entryPoint": "tsql-util restore DESC-DIR [--strict]",
+        "entryType": "cli"
+      }
+    },
+    {
+      "id": "flow:generate-from-templates",
+      "type": "flow",
+      "name": "Generate From Templates",
+      "summary": "Renders description files through Jinja2 templates (with T-SQL to C# type-mapping filters) and can emit a Markdown data dictionary, loading the DescriptionSet and converting it to a plain-dict render context first.",
+      "tags": ["generate", "cli", "jinja2", "documentation"],
+      "complexity": "moderate",
+      "domainMeta": {
+        "entryPoint": "tsql-util generate DESC-DIR --template TEMPLATE-DIR -o OUTPUT",
+        "entryType": "cli"
+      }
+    },
+    {
+      "id": "flow:init-template",
+      "type": "flow",
+      "name": "Init Template",
+      "summary": "Scaffolds a minimal starter Jinja2 template directory from bundled _starter resources so users have a working template skeleton to customize.",
+      "tags": ["init-template", "cli", "scaffold", "jinja2"],
+      "complexity": "simple",
+      "domainMeta": {
+        "entryPoint": "tsql-util init-template -o OUTPUT",
+        "entryType": "cli"
+      }
+    },
+
+    {
+      "id": "step:parse-ddl-directory:discover-sql-files",
+      "type": "step",
+      "name": "Discover .sql files",
+      "summary": "Walks the input DDL directory and discovers the .sql files to parse.",
+      "tags": ["discovery", "io"],
+      "complexity": "simple",
+      "filePath": "src/tsql_util/parse/sql_loader.py"
+    },
+    {
+      "id": "step:parse-ddl-directory:split-go-batches",
+      "type": "step",
+      "name": "Split GO batches and parse statements",
+      "summary": "Splits each file into GO-delimited batches and parses the statements via the sqlglot facade.",
+      "tags": ["sqlglot", "go-batches", "parsing"],
+      "complexity": "moderate",
+      "filePath": "src/tsql_util/parse/sqlglot_facade.py"
+    },
+    {
+      "id": "step:parse-ddl-directory:dispatch-object-parsers",
+      "type": "step",
+      "name": "Dispatch per-object parsers",
+      "summary": "Dispatches each parsed statement to a dedicated, body-preserving parser by object type (table, view, procedure, function, index, synonym, type).",
+      "tags": ["dispatch", "parsing", "body-preserving"],
+      "complexity": "complex",
+      "filePath": "src/tsql_util/parse/orchestrator.py"
+    },
+    {
+      "id": "step:parse-ddl-directory:build-database-meta",
+      "type": "step",
+      "name": "Build DatabaseMeta",
+      "summary": "Builds the DatabaseMeta record (including schema_version and db name) for the snapshot.",
+      "tags": ["meta", "schema-version"],
+      "complexity": "simple",
+      "filePath": "src/tsql_util/parse/meta_parser.py"
+    },
+    {
+      "id": "step:parse-ddl-directory:format-routine-bodies",
+      "type": "step",
+      "name": "Clean and pretty-print routine bodies",
+      "summary": "Cleans and optionally pretty-prints routine bodies while preserving their semantics.",
+      "tags": ["body-format", "pretty-print"],
+      "complexity": "moderate",
+      "filePath": "src/tsql_util/parse/body_format.py"
+    },
+    {
+      "id": "step:parse-ddl-directory:topological-order",
+      "type": "step",
+      "name": "Topologically order by dependency",
+      "summary": "Orders objects by dependency using networkx so they are emitted in a dependency-safe sequence.",
+      "tags": ["dependency", "topological-order", "networkx"],
+      "complexity": "moderate",
+      "filePath": "src/tsql_util/parse/dependency.py"
+    },
+    {
+      "id": "step:parse-ddl-directory:write-description-files",
+      "type": "step",
+      "name": "Write TOML description files",
+      "summary": "Serializes the ordered descriptions to TOML description files in the output directory layout.",
+      "tags": ["toml", "persistence", "io"],
+      "complexity": "moderate",
+      "filePath": "src/tsql_util/describe/writer.py"
+    },
+    {
+      "id": "step:parse-ddl-directory:emit-prisma-schema",
+      "type": "step",
+      "name": "Emit Prisma schema (optional)",
+      "summary": "When --prisma is given, maps parsed tables/views/table-types/indexes into Prisma models and emits a .prisma file.",
+      "tags": ["prisma", "type-map", "optional"],
+      "complexity": "moderate",
+      "filePath": "src/tsql_util/prisma/emitter.py"
+    },
+
+    {
+      "id": "step:diff-descriptions:load-both-directories",
+      "type": "step",
+      "name": "Load both description directories",
+      "summary": "Loads SOURCE and TARGET description directories into DescriptionSets, warning or aborting on load errors.",
+      "tags": ["loader", "description-set"],
+      "complexity": "moderate",
+      "filePath": "src/tsql_util/diff/loader.py"
+    },
+    {
+      "id": "step:diff-descriptions:diff-tables",
+      "type": "step",
+      "name": "Diff tables column/constraint-wise",
+      "summary": "Compares tables column-by-column and constraint-by-constraint to compute the required ALTER changes.",
+      "tags": ["table-diff", "columns", "constraints"],
+      "complexity": "complex",
+      "filePath": "src/tsql_util/diff/table_diff.py"
+    },
+    {
+      "id": "step:diff-descriptions:diff-objects",
+      "type": "step",
+      "name": "Diff views/procs/functions by body replace",
+      "summary": "Compares views, procedures and functions and plans whole-body replacement where bodies differ.",
+      "tags": ["object-diff", "body-replace"],
+      "complexity": "moderate",
+      "filePath": "src/tsql_util/diff/object_diff.py"
+    },
+    {
+      "id": "step:diff-descriptions:diff-indexes",
+      "type": "step",
+      "name": "Diff indexes by drop+recreate",
+      "summary": "Compares indexes and plans drop+recreate operations for changed indexes.",
+      "tags": ["index-diff", "drop-recreate"],
+      "complexity": "moderate",
+      "filePath": "src/tsql_util/diff/index_diff.py"
+    },
+    {
+      "id": "step:diff-descriptions:emit-migration-sql",
+      "type": "step",
+      "name": "Emit ordered migration T-SQL",
+      "summary": "Emits the ordered ALTER/CREATE/DROP T-SQL migration script that migrates SOURCE to TARGET.",
+      "tags": ["sql-emitter", "migration", "t-sql"],
+      "complexity": "moderate",
+      "filePath": "src/tsql_util/diff/sql_emitter.py"
+    },
+
+    {
+      "id": "step:version-check:extract-schema-version",
+      "type": "step",
+      "name": "Extract schema_version",
+      "summary": "Extracts the recorded schema_version from each description directory's DatabaseMeta.",
+      "tags": ["schema-version", "extract"],
+      "complexity": "simple",
+      "filePath": "src/tsql_util/diff/version.py"
+    },
+    {
+      "id": "step:version-check:compare-versions",
+      "type": "step",
+      "name": "Compare versions",
+      "summary": "Compares each directory's schema_version against the tool's current SCHEMA_VERSION and against each other.",
+      "tags": ["compare", "versioning"],
+      "complexity": "simple",
+      "filePath": "src/tsql_util/diff/version.py"
+    },
+    {
+      "id": "step:version-check:report-drift",
+      "type": "step",
+      "name": "Report drift and exit",
+      "summary": "Reports drift or mismatch and exits non-zero on unknown version or schema_version drift.",
+      "tags": ["report", "drift", "exit-code"],
+      "complexity": "simple",
+      "filePath": "src/tsql_util/cli.py"
+    },
+
+    {
+      "id": "step:backup-live-database:connect-pyodbc",
+      "type": "step",
+      "name": "Connect via pyodbc",
+      "summary": "Opens a connection to the live MS SQL database via pyodbc using env-var credentials.",
+      "tags": ["pyodbc", "connection", "credentials"],
+      "complexity": "simple",
+      "filePath": "src/tsql_util/backup/connector.py"
+    },
+    {
+      "id": "step:backup-live-database:extract-schema-objects",
+      "type": "step",
+      "name": "Extract schema objects from sys.* views",
+      "summary": "Extracts tables, views, procedures, functions, indexes, synonyms and alias types from sys.* catalog views.",
+      "tags": ["ddl-extractor", "catalog-views"],
+      "complexity": "complex",
+      "filePath": "src/tsql_util/backup/ddl_extractor.py"
+    },
+    {
+      "id": "step:backup-live-database:write-description-files",
+      "type": "step",
+      "name": "Write TOML description files",
+      "summary": "Writes each extracted schema object out as a TOML description file.",
+      "tags": ["toml", "persistence"],
+      "complexity": "moderate",
+      "filePath": "src/tsql_util/describe/writer.py"
+    },
+    {
+      "id": "step:backup-live-database:dump-table-data-csv",
+      "type": "step",
+      "name": "Dump table rows to CSV",
+      "summary": "Dumps table rows to CSV under data/, base64-encoding binary values and using a NULL sentinel.",
+      "tags": ["data-dumper", "csv", "base64"],
+      "complexity": "moderate",
+      "filePath": "src/tsql_util/backup/data_dumper.py"
+    },
+
+    {
+      "id": "step:restore-database:connect-pyodbc",
+      "type": "step",
+      "name": "Connect via pyodbc",
+      "summary": "Opens a connection to the target live MS SQL database via pyodbc.",
+      "tags": ["pyodbc", "connection"],
+      "complexity": "simple",
+      "filePath": "src/tsql_util/backup/connector.py"
+    },
+    {
+      "id": "step:restore-database:replay-description-directory",
+      "type": "step",
+      "name": "Replay description directory",
+      "summary": "Replays the objects in the description directory against the live connection to recreate the schema.",
+      "tags": ["restore-runner", "replay"],
+      "complexity": "complex",
+      "filePath": "src/tsql_util/restore/runner.py"
+    },
+    {
+      "id": "step:restore-database:report-created-failed",
+      "type": "step",
+      "name": "Report created/failed objects",
+      "summary": "Reports which objects were successfully created and which failed during restore.",
+      "tags": ["report", "result"],
+      "complexity": "simple",
+      "filePath": "src/tsql_util/restore/runner.py"
+    },
+
+    {
+      "id": "step:generate-from-templates:load-description-set",
+      "type": "step",
+      "name": "Load DescriptionSet",
+      "summary": "Loads the description directory into a DescriptionSet.",
+      "tags": ["loader", "description-set"],
+      "complexity": "simple",
+      "filePath": "src/tsql_util/diff/loader.py"
+    },
+    {
+      "id": "step:generate-from-templates:build-render-context",
+      "type": "step",
+      "name": "Build render context",
+      "summary": "Converts the DescriptionSet into a plain-dict render context for templating.",
+      "tags": ["context", "render"],
+      "complexity": "moderate",
+      "filePath": "src/tsql_util/generate/context.py"
+    },
+    {
+      "id": "step:generate-from-templates:render-jinja-templates",
+      "type": "step",
+      "name": "Render Jinja2 templates",
+      "summary": "Renders the .j2 templates against the render context, applying T-SQL to C# type-mapping filters.",
+      "tags": ["jinja2", "renderer", "type-mapping"],
+      "complexity": "moderate",
+      "filePath": "src/tsql_util/generate/renderer.py"
+    },
+    {
+      "id": "step:generate-from-templates:emit-data-dictionary",
+      "type": "step",
+      "name": "Emit Markdown data dictionary",
+      "summary": "Emits a Markdown data dictionary from the DescriptionSet.",
+      "tags": ["data-dictionary", "markdown", "documentation"],
+      "complexity": "simple",
+      "filePath": "src/tsql_util/generate/data_dictionary.py"
+    },
+
+    {
+      "id": "step:init-template:scaffold-starter",
+      "type": "step",
+      "name": "Scaffold starter template",
+      "summary": "Scaffolds a minimal starter Jinja2 template directory from bundled _starter resources.",
+      "tags": ["scaffold", "starter", "jinja2"],
+      "complexity": "simple",
+      "filePath": "src/tsql_util/generate/init_template.py"
+    }
+  ],
+  "edges": [
+    { "source": "domain:ddl-parsing-snapshotting", "target": "flow:parse-ddl-directory", "type": "contains_flow", "direction": "forward", "weight": 1.0 },
+    { "source": "domain:schema-diff-migration", "target": "flow:diff-descriptions", "type": "contains_flow", "direction": "forward", "weight": 1.0 },
+    { "source": "domain:schema-diff-migration", "target": "flow:version-check", "type": "contains_flow", "direction": "forward", "weight": 1.0 },
+    { "source": "domain:live-database-backup-restore", "target": "flow:backup-live-database", "type": "contains_flow", "direction": "forward", "weight": 1.0 },
+    { "source": "domain:live-database-backup-restore", "target": "flow:restore-database", "type": "contains_flow", "direction": "forward", "weight": 1.0 },
+    { "source": "domain:code-doc-generation", "target": "flow:generate-from-templates", "type": "contains_flow", "direction": "forward", "weight": 1.0 },
+    { "source": "domain:code-doc-generation", "target": "flow:init-template", "type": "contains_flow", "direction": "forward", "weight": 1.0 },
+
+    { "source": "flow:parse-ddl-directory", "target": "step:parse-ddl-directory:discover-sql-files", "type": "flow_step", "direction": "forward", "weight": 0.1 },
+    { "source": "flow:parse-ddl-directory", "target": "step:parse-ddl-directory:split-go-batches", "type": "flow_step", "direction": "forward", "weight": 0.2 },
+    { "source": "flow:parse-ddl-directory", "target": "step:parse-ddl-directory:dispatch-object-parsers", "type": "flow_step", "direction": "forward", "weight": 0.4 },
+    { "source": "flow:parse-ddl-directory", "target": "step:parse-ddl-directory:build-database-meta", "type": "flow_step", "direction": "forward", "weight": 0.5 },
+    { "source": "flow:parse-ddl-directory", "target": "step:parse-ddl-directory:format-routine-bodies", "type": "flow_step", "direction": "forward", "weight": 0.6 },
+    { "source": "flow:parse-ddl-directory", "target": "step:parse-ddl-directory:topological-order", "type": "flow_step", "direction": "forward", "weight": 0.8 },
+    { "source": "flow:parse-ddl-directory", "target": "step:parse-ddl-directory:write-description-files", "type": "flow_step", "direction": "forward", "weight": 0.9 },
+    { "source": "flow:parse-ddl-directory", "target": "step:parse-ddl-directory:emit-prisma-schema", "type": "flow_step", "direction": "forward", "weight": 1.0 },
+
+    { "source": "flow:diff-descriptions", "target": "step:diff-descriptions:load-both-directories", "type": "flow_step", "direction": "forward", "weight": 0.2 },
+    { "source": "flow:diff-descriptions", "target": "step:diff-descriptions:diff-tables", "type": "flow_step", "direction": "forward", "weight": 0.4 },
+    { "source": "flow:diff-descriptions", "target": "step:diff-descriptions:diff-objects", "type": "flow_step", "direction": "forward", "weight": 0.6 },
+    { "source": "flow:diff-descriptions", "target": "step:diff-descriptions:diff-indexes", "type": "flow_step", "direction": "forward", "weight": 0.8 },
+    { "source": "flow:diff-descriptions", "target": "step:diff-descriptions:emit-migration-sql", "type": "flow_step", "direction": "forward", "weight": 1.0 },
+
+    { "source": "flow:version-check", "target": "step:version-check:extract-schema-version", "type": "flow_step", "direction": "forward", "weight": 0.3 },
+    { "source": "flow:version-check", "target": "step:version-check:compare-versions", "type": "flow_step", "direction": "forward", "weight": 0.7 },
+    { "source": "flow:version-check", "target": "step:version-check:report-drift", "type": "flow_step", "direction": "forward", "weight": 1.0 },
+
+    { "source": "flow:backup-live-database", "target": "step:backup-live-database:connect-pyodbc", "type": "flow_step", "direction": "forward", "weight": 0.2 },
+    { "source": "flow:backup-live-database", "target": "step:backup-live-database:extract-schema-objects", "type": "flow_step", "direction": "forward", "weight": 0.4 },
+    { "source": "flow:backup-live-database", "target": "step:backup-live-database:write-description-files", "type": "flow_step", "direction": "forward", "weight": 0.8 },
+    { "source": "flow:backup-live-database", "target": "step:backup-live-database:dump-table-data-csv", "type": "flow_step", "direction": "forward", "weight": 1.0 },
+
+    { "source": "flow:restore-database", "target": "step:restore-database:connect-pyodbc", "type": "flow_step", "direction": "forward", "weight": 0.3 },
+    { "source": "flow:restore-database", "target": "step:restore-database:replay-description-directory", "type": "flow_step", "direction": "forward", "weight": 0.7 },
+    { "source": "flow:restore-database", "target": "step:restore-database:report-created-failed", "type": "flow_step", "direction": "forward", "weight": 1.0 },
+
+    { "source": "flow:generate-from-templates", "target": "step:generate-from-templates:load-description-set", "type": "flow_step", "direction": "forward", "weight": 0.2 },
+    { "source": "flow:generate-from-templates", "target": "step:generate-from-templates:build-render-context", "type": "flow_step", "direction": "forward", "weight": 0.5 },
+    { "source": "flow:generate-from-templates", "target": "step:generate-from-templates:render-jinja-templates", "type": "flow_step", "direction": "forward", "weight": 0.8 },
+    { "source": "flow:generate-from-templates", "target": "step:generate-from-templates:emit-data-dictionary", "type": "flow_step", "direction": "forward", "weight": 1.0 },
+
+    { "source": "flow:init-template", "target": "step:init-template:scaffold-starter", "type": "flow_step", "direction": "forward", "weight": 1.0 },
+
+    { "source": "domain:ddl-parsing-snapshotting", "target": "domain:schema-description-model", "type": "cross_domain", "direction": "forward", "description": "Parsing produces the shared TOML description-file directory (the DescriptionSet contract) via describe/writer.py.", "weight": 0.7 },
+    { "source": "domain:live-database-backup-restore", "target": "domain:schema-description-model", "type": "cross_domain", "direction": "forward", "description": "Backup writes live-DB objects out as TOML description files; restore reads a description directory back in.", "weight": 0.7 },
+    { "source": "domain:schema-diff-migration", "target": "domain:schema-description-model", "type": "cross_domain", "direction": "forward", "description": "Diff and version-check consume description directories as DescriptionSets and read schema_version from DatabaseMeta.", "weight": 0.6 },
+    { "source": "domain:code-doc-generation", "target": "domain:schema-description-model", "type": "cross_domain", "direction": "forward", "description": "Generation loads a DescriptionSet from a description directory and converts it to a render context for Jinja/Prisma/Markdown output.", "weight": 0.6 },
+    { "source": "domain:ddl-parsing-snapshotting", "target": "domain:code-doc-generation", "type": "cross_domain", "direction": "forward", "description": "During parse --prisma, parsed tables/views/table-types/indexes are mapped directly into a Prisma schema and emitted.", "weight": 0.5 }
+  ],
+  "layers": [],
+  "tour": []
+}

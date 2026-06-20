@@ -2,12 +2,7 @@
 
 ## Active
 
-(none — T1–T5 integrated on branch `feat/parse-diff-improvements`; `master` untouched)
-
 ## Waiting On
-
-- [ ] **Review & merge `feat/parse-diff-improvements` → `master`** - for Steven
-  - 5 builder branches + WIP checkpoint integrated; full suite 308 passed @ 86% coverage.
 
 ## Someday
 
@@ -16,6 +11,7 @@
 
 ## Done
 
+- [x] ~~**Merge `feat/parse-diff-improvements` → `master`** — integration landed; `master` now at `c66f899`, full suite 308 passed @ 86% coverage~~ (2026-06-20)
 - [x] ~~**T1 — Clean proc/func/view bodies before write** (blank-line collapse + CR-safe writer guard); `body_format.py`, `writer.py`~~ (2026-06-20)
 - [x] ~~**T2 — Structural constraint identity + richer column ALTER** (ignore auto hash names); `table_diff.py`, `sql_emitter.py`~~ (2026-06-20)
 - [x] ~~**T3 — Diff loader robustness** — `DescriptionSet.errors` surfaces parse failures instead of phantom DROPs; wired a WARNING + `--strict` into `diff`~~ (2026-06-20)

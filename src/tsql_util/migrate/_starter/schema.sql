@@ -1,0 +1,4 @@
+-- schema.sql
+-- Place your current database schema DDL here.
+-- This file is executed by `migrate load` to initialise or baseline a database.
+-- Leave it empty (comments only) for a fresh database with no pre-existing schema.
