@@ -39,6 +39,8 @@ omit = [
     "src/tsql_util/backup/connector.py",
     "src/tsql_util/backup/ddl_extractor.py",
     "src/tsql_util/restore/runner.py",
+    "src/tsql_util/migrate/tracker.py",
+    "src/tsql_util/migrate/runner.py",
 ]
 
 [tool.coverage.report]

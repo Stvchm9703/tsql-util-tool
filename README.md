@@ -217,6 +217,36 @@ uv run tsql-util generate ./out/snapshot --template ./my-template -o ./generated
 `init-template` drops example templates (`tables.md.j2`, a `dao/{{ table.name }}.py.j2`, etc.) that show the
 available template context. `generate` renders every template against the loaded schema.
 
+#### `migrate` — author, apply, and roll back SQL migrations
+
+```sh
+# One-time: initialise a migrate project directory
+uv run tsql-util migrate init ./db
+
+# Create a blank migration (or pre-fill from a diff)
+uv run tsql-util migrate new add_users -C ./db
+uv run tsql-util migrate new add_users -C ./db --from-source ./out/current --from-target ./out/desired
+
+# Check migration status (needs .env DB)
+uv run tsql-util migrate status -C ./db
+uv run tsql-util migrate status -C ./db --exit-code   # exits 1 if pending/drifted
+
+# Apply pending migrations
+uv run tsql-util migrate up -C ./db
+
+# Roll back the last applied migration (or N with --steps)
+uv run tsql-util migrate rollback -C ./db
+uv run tsql-util migrate down     -C ./db   # alias for rollback
+
+# Load a schema SQL dump and baseline-stamp all migrations as applied
+uv run tsql-util migrate load -C ./db
+uv run tsql-util migrate load -C ./db --schema ./db/schema.sql
+```
+
+`migrate init` writes `migrate.toml` (non-secret settings) and `migrations/`. DB credentials
+are read from the same `.env` as `backup`/`restore`. Each migration file has `-- migrate:up`
+and `-- migrate:down` sections; applied state is tracked in `dbo.__migrations`.
+
 #### Prisma schema
 
 Add `--prisma` to `parse` to emit a `schema.prisma` alongside the description files:
@@ -279,6 +309,7 @@ handy for trying `diff` and `generate` without a database.
 - [x] Body whitespace cleanup before write (blank-line collapse + CR-safe TOML)
 - [x] Robust description loading — surface parse errors instead of silent phantom DROPs
 - [x] Additional generation target: Markdown data dictionary
+- [x] `migrate` command group — author, apply, and roll back SQL migrations (`migrate init/new/up/rollback/down/status/load`)
 - [ ] Wire the data-dictionary emitter to a CLI `generate` format flag
 - [ ] Auto-repair / re-normalize legacy snapshots whose bodies contain raw `\r`
 

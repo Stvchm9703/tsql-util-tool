@@ -11,6 +11,13 @@
 
 ## Done
 
+**Feature: `migrate` command group** — design `validated-sauteeing-teapot.md` + execution/contracts `migration-command.md`
+
+- [x] ~~**T1 — migrate pure-core** - `migrate/{__init__,layout,migration,repository,config,initializer}.py` + `_starter/*` + `tests/migrate/*` (offline unit-tested). _Wave 1, no deps._~~ (2026-06-20)
+- [x] ~~**T2 — diff pipeline** - `diff/pipeline.py` (`build_changes`, `diff_dirs_to_sql`) + `tests/diff/test_pipeline.py`. _Wave 1, independent._~~ (2026-06-20)
+- [x] ~~**T3 — migrate DB layer** - `migrate/{tracker,runner}.py` (tracking table + transactional up/rollback/load). _Wave 2, depends on T1._~~ (2026-06-20)
+- [x] ~~**T4 — migrate CLI + integration** - `cli.py` group + 7 subcommands, `pyproject.toml` coverage omit, `tests/cli/test_migrate_command.py`, `tests/integration/test_migrate_apply.py`. _Wave 3, depends on T1+T2+T3._~~ (2026-06-20) — gate green: 373 passed @ 84.9% coverage, ruff clean on T4 files
+
 - [x] ~~**Merge `feat/parse-diff-improvements` → `master`** — integration landed; `master` now at `c66f899`, full suite 308 passed @ 86% coverage~~ (2026-06-20)
 - [x] ~~**T1 — Clean proc/func/view bodies before write** (blank-line collapse + CR-safe writer guard); `body_format.py`, `writer.py`~~ (2026-06-20)
 - [x] ~~**T2 — Structural constraint identity + richer column ALTER** (ignore auto hash names); `table_diff.py`, `sql_emitter.py`~~ (2026-06-20)

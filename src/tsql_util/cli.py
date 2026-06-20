@@ -9,11 +9,17 @@ from tsql_util.describe import writer
 from tsql_util.diff.index_diff import diff_indexes
 from tsql_util.diff.loader import load_description_set
 from tsql_util.diff.object_diff import diff_objects
+from tsql_util.diff.pipeline import diff_dirs_to_sql
 from tsql_util.diff.sql_emitter import emit_sql
 from tsql_util.diff.table_diff import TableAdded, TableDropped, diff_tables
 from tsql_util.diff.version import check_versions, extract_schema_version
 from tsql_util.generate.context import build_context
 from tsql_util.generate.renderer import render_templates
+from tsql_util.migrate import config as migrate_config
+from tsql_util.migrate import layout as migrate_layout
+from tsql_util.migrate import repository, runner, tracker
+from tsql_util.migrate.initializer import init_project
+from tsql_util.migrate.migration import render_blank, render_with_up
 from tsql_util.parse.meta_parser import build_meta
 from tsql_util.parse.orchestrator import parse_directory
 from tsql_util.prisma import build_prisma_schema, emit_prisma
@@ -57,6 +63,82 @@ def _print_result_list(
             typer.echo(f"  [{status}] {kind} {name}  ->  {path}")
             if err:
                 typer.echo(f"      error: {err}")
+
+
+def _print_migrate_result(result: "runner.MigrateResult") -> None:
+    """Render a MigrateResult table (direction, version+name, status, error)."""
+    if not result.steps:
+        return
+    try:
+        from rich.console import Console
+        from rich.table import Table
+
+        console = Console()
+        tbl = Table(title="Migration result", show_lines=False)
+        tbl.add_column("Direction", style="cyan", no_wrap=True)
+        tbl.add_column("Version", no_wrap=True)
+        tbl.add_column("Name", style="bold")
+        tbl.add_column("Status", no_wrap=True)
+        tbl.add_column("Error", style="red", overflow="fold")
+        for step in result.steps:
+            status_style = (
+                "green" if step.status in ("applied", "rolled_back") else "red"
+            )
+            tbl.add_row(
+                step.direction,
+                step.version,
+                step.name,
+                f"[{status_style}]{step.status}[/{status_style}]",
+                step.error or "-",
+            )
+        console.print(tbl)
+    except ImportError:
+        typer.echo("\n== Migration result ==")
+        for step in result.steps:
+            status = "OK" if step.status in ("applied", "rolled_back") else "FAILED"
+            typer.echo(
+                f"  [{status}] {step.direction} {step.version} {step.name}"
+            )
+            if step.error:
+                typer.echo(f"      error: {step.error}")
+
+
+def _print_status_rows(rows: "list[repository.StatusRow]") -> None:
+    """Render a status table (state, version, name, applied_at)."""
+    if not rows:
+        return
+    try:
+        from rich.console import Console
+        from rich.table import Table
+
+        state_style = {
+            "applied": "green",
+            "pending": "yellow",
+            "drifted": "red",
+            "missing": "magenta",
+        }
+        console = Console()
+        tbl = Table(title="Migration status", show_lines=False)
+        tbl.add_column("State", no_wrap=True)
+        tbl.add_column("Version", no_wrap=True)
+        tbl.add_column("Name", style="bold")
+        tbl.add_column("Applied at")
+        for row in rows:
+            style = state_style.get(row.state, "")
+            tbl.add_row(
+                f"[{style}]{row.state}[/{style}]" if style else row.state,
+                row.version,
+                row.name,
+                row.applied_at or "-",
+            )
+        console.print(tbl)
+    except ImportError:
+        typer.echo("\n== Migration status ==")
+        for row in rows:
+            typer.echo(
+                f"  [{row.state}] {row.version} {row.name}"
+                + (f" (applied: {row.applied_at})" if row.applied_at else "")
+            )
 
 
 @app.command()
@@ -444,3 +526,223 @@ def version_check(
         typer.echo(issue)
 
     raise typer.Exit(code=1)
+
+
+# ---------------------------------------------------------------------------
+# migrate sub-command group
+# ---------------------------------------------------------------------------
+
+migrate_app = typer.Typer(
+    help="Author, apply, and roll back SQL migrations against a live database.",
+    no_args_is_help=True,
+)
+app.add_typer(migrate_app, name="migrate")
+
+
+def _load_project(project: Path) -> "migrate_config.MigrateConfig":
+    """Load migrate.toml from *project*; exit 1 with a message if it is missing."""
+    if not migrate_layout.config_path(project).exists():
+        typer.echo(
+            f"No migrate.toml found in {project}. Run `migrate init` first.",
+            err=True,
+        )
+        raise typer.Exit(code=1)
+    return migrate_config.read_config(project)
+
+
+@migrate_app.command("init")
+def migrate_init(
+    project: Path = typer.Argument(Path(".")),
+    force: bool = typer.Option(False, "--force", help="Overwrite existing config."),
+) -> None:
+    """Initialise a new migrate project (creates migrate.toml + migrations/)."""
+    try:
+        written = init_project(project, force=force)
+    except FileExistsError as exc:
+        typer.echo(
+            f"migrate.toml already exists at {exc}. Use --force to overwrite.",
+            err=True,
+        )
+        raise typer.Exit(code=1) from exc
+    typer.echo(f"initialised migrate project at {project} ({len(written)} files written)")
+
+
+@migrate_app.command("new")
+def migrate_new(
+    name: str = typer.Argument(..., help="Human-readable migration name."),
+    project: Path = typer.Option(Path("."), "-C", "--project", file_okay=False),
+    from_source: Path | None = typer.Option(
+        None,
+        "--from-source",
+        exists=True,
+        file_okay=False,
+        help="Source description directory for auto-diff.",
+    ),
+    from_target: Path | None = typer.Option(
+        None,
+        "--from-target",
+        exists=True,
+        file_okay=False,
+        help="Target description directory for auto-diff.",
+    ),
+) -> None:
+    """Create a new migration file (blank, or pre-filled from a diff)."""
+    cfg = _load_project(project)
+
+    # Validate --from-source / --from-target must be both-or-neither
+    if (from_source is None) != (from_target is None):
+        typer.echo(
+            "Provide both --from-source and --from-target, or neither.",
+            err=True,
+        )
+        raise typer.Exit(code=1)
+
+    version = migrate_layout.make_version()
+    filename = migrate_layout.make_filename(version, name)
+    mig_dir = migrate_config.resolved_migrations_dir(project, cfg)
+    mig_dir.mkdir(parents=True, exist_ok=True)
+    dest = mig_dir / filename
+
+    if from_source is not None and from_target is not None:
+        sql_body = diff_dirs_to_sql(from_source, from_target)
+        content = render_with_up(name, sql_body)
+    else:
+        content = render_blank(name)
+
+    dest.write_text(content, encoding="utf-8")
+    typer.echo(f"created {dest}")
+
+
+@migrate_app.command("up")
+def migrate_up(
+    project: Path = typer.Option(Path("."), "-C", "--project", file_okay=False),
+    continue_on_error: bool = typer.Option(
+        False, "--continue-on-error", help="Apply remaining migrations even if one fails."
+    ),
+) -> None:
+    """Apply all pending migrations."""
+    cfg = _load_project(project)
+    mig_dir = migrate_config.resolved_migrations_dir(project, cfg)
+    migrations = repository.discover_migrations(mig_dir)
+
+    with connector.connect() as conn:
+        tracker.ensure_table(conn, cfg)
+        applied = tracker.applied_versions(conn, cfg)
+        pend = repository.pending(migrations, applied)
+        if not pend:
+            typer.echo("no pending migrations.")
+            return
+        result = runner.run_up(conn, cfg, pend, continue_on_error=continue_on_error)
+
+    _print_migrate_result(result)
+    if result.failed:
+        raise typer.Exit(code=1)
+
+
+def _do_rollback(project: Path, steps: int) -> None:
+    """Shared handler for rollback and down commands."""
+    cfg = _load_project(project)
+    mig_dir = migrate_config.resolved_migrations_dir(project, cfg)
+    migrations = repository.discover_migrations(mig_dir)
+
+    with connector.connect() as conn:
+        tracker.ensure_table(conn, cfg)
+        applied = tracker.applied_versions(conn, cfg)
+
+        by_version = {m.version: m for m in migrations}
+
+        # Warn about applied versions that have no on-disk file
+        missing_files = [v for v in sorted(applied) if v not in by_version]
+        for v in missing_files:
+            typer.echo(
+                f"WARNING: applied version {v} has no migration file on disk.",
+                err=True,
+            )
+
+        applied_migs = [
+            by_version[v] for v in sorted(applied) if v in by_version
+        ]
+        if not applied_migs:
+            typer.echo("nothing to roll back.")
+            return
+
+        result = runner.run_rollback(conn, cfg, applied_migs, steps=steps)
+
+    _print_migrate_result(result)
+    if result.failed:
+        raise typer.Exit(code=1)
+
+
+@migrate_app.command("rollback")
+def migrate_rollback(
+    project: Path = typer.Option(Path("."), "-C", "--project", file_okay=False),
+    steps: int = typer.Option(1, "--steps", min=1, help="Number of migrations to roll back."),
+) -> None:
+    """Roll back the most recently applied migration(s)."""
+    _do_rollback(project, steps)
+
+
+@migrate_app.command("down")
+def migrate_down(
+    project: Path = typer.Option(Path("."), "-C", "--project", file_okay=False),
+    steps: int = typer.Option(1, "--steps", min=1, help="Number of migrations to roll back."),
+) -> None:
+    """Alias for rollback — roll back the most recently applied migration(s)."""
+    _do_rollback(project, steps)
+
+
+@migrate_app.command("status")
+def migrate_status(
+    project: Path = typer.Option(Path("."), "-C", "--project", file_okay=False),
+    exit_code: bool = typer.Option(
+        False, "--exit-code", help="Exit 1 if any migration is pending or drifted."
+    ),
+    quiet: bool = typer.Option(False, "--quiet", help="Suppress the status table."),
+) -> None:
+    """Show the status of all migrations (applied / pending / drifted / missing)."""
+    cfg = _load_project(project)
+    mig_dir = migrate_config.resolved_migrations_dir(project, cfg)
+    migrations = repository.discover_migrations(mig_dir)
+
+    with connector.connect() as conn:
+        tracker.ensure_table(conn, cfg)
+        applied = tracker.applied_versions(conn, cfg)
+
+    rows = repository.compute_status(migrations, applied)
+
+    if not quiet:
+        _print_status_rows(rows)
+
+    if exit_code:
+        raise typer.Exit(code=1 if repository.has_pending_or_drift(rows) else 0)
+
+
+@migrate_app.command("load")
+def migrate_load(
+    project: Path = typer.Option(Path("."), "-C", "--project", file_okay=False),
+    schema: Path | None = typer.Option(
+        None, "--schema", help="Path to schema SQL file (default: from migrate.toml)."
+    ),
+) -> None:
+    """Apply a schema SQL dump and baseline-stamp all migrations as applied."""
+    cfg = _load_project(project)
+    schema_path = (
+        schema
+        if schema is not None
+        else migrate_config.resolved_schema_file(project, cfg)
+    )
+
+    if not schema_path.exists():
+        typer.echo(f"Schema file not found: {schema_path}", err=True)
+        raise typer.Exit(code=1)
+
+    schema_sql = schema_path.read_text(encoding="utf-8")
+    mig_dir = migrate_config.resolved_migrations_dir(project, cfg)
+    migrations = repository.discover_migrations(mig_dir)
+
+    with connector.connect() as conn:
+        result = runner.load_schema(conn, cfg, schema_sql, migrations)
+
+    _print_migrate_result(result)
+    if result.failed:
+        raise typer.Exit(code=1)
