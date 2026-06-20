@@ -1,7 +1,7 @@
 {
   "version": "1.0.0",
-  "gitCommitHash": "c66f899441e06fea6c162616fe22ff9ac78f69db",
-  "generatedAt": "2026-06-20T09:09:18.656Z",
+  "gitCommitHash": "8c30d5773266007144d47e070e06f5cca3eb3b21",
+  "generatedAt": "2026-06-20T14:46:55.098Z",
   "files": {
     ".claude/rules/workflow.md": {
       "filePath": ".claude/rules/workflow.md",
@@ -15,12 +15,12 @@
     },
     ".env.example": {
       "filePath": ".env.example",
-      "contentHash": "e30f99c0b07f0327d563e9c78f48f8d8d633e5e0a0475525681ade657932f7a4",
+      "contentHash": "ece0e055388bee063c70cd1f6726a133277ffa9b8ee16ffdc8ee1c354f8a7e68",
       "functions": [],
       "classes": [],
       "imports": [],
       "exports": [],
-      "totalLines": 6,
+      "totalLines": 7,
       "hasStructuralAnalysis": true
     },
     ".python-version": {
@@ -31,6 +31,66 @@
       "imports": [],
       "exports": [],
       "totalLines": 2,
+      "hasStructuralAnalysis": false
+    },
+    ".understand-anything/.understandignore": {
+      "filePath": ".understand-anything/.understandignore",
+      "contentHash": "1fe894787b1eec11e0e3220bcd52a3e6420410750d6d9cb19d8626ec4e2da6fb",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 40,
+      "hasStructuralAnalysis": false
+    },
+    ".understand-anything/domain-graph.json": {
+      "filePath": ".understand-anything/domain-graph.json",
+      "contentHash": "21da67aca6d82625ac97fe4038d8896215fceb885067bb98e0bf560062c08d84",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 475,
+      "hasStructuralAnalysis": true
+    },
+    ".understand-anything/fingerprints.json": {
+      "filePath": ".understand-anything/fingerprints.json",
+      "contentHash": "519b705de7f83eb701ea83432961549767ef7c9855d18f762873f53c696314be",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 8516,
+      "hasStructuralAnalysis": true
+    },
+    ".understand-anything/knowledge-graph.json": {
+      "filePath": ".understand-anything/knowledge-graph.json",
+      "contentHash": "45f8e62c7cb7e52a3c1100ba33c247060351b668908586e471c6882718ea6b1e",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 9860,
+      "hasStructuralAnalysis": true
+    },
+    ".understand-anything/meta.json": {
+      "filePath": ".understand-anything/meta.json",
+      "contentHash": "3235bc771069711024d245cbae0f3bcd2d30b91b2401efa0d17cdf4811f4de92",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 6,
+      "hasStructuralAnalysis": true
+    },
+    ".understand-anything/tmp/changed-files.txt": {
+      "filePath": ".understand-anything/tmp/changed-files.txt",
+      "contentHash": "03f85f7a222f3faf9902d7606e688530c3e7abcf97c6fde645e356d143564da6",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 25,
       "hasStructuralAnalysis": false
     },
     ".zed/settings.json": {
@@ -111,6 +171,16 @@
       "imports": [],
       "exports": [],
       "totalLines": 1613,
+      "hasStructuralAnalysis": true
+    },
+    "docs/plans/migration-command.md": {
+      "filePath": "docs/plans/migration-command.md",
+      "contentHash": "cddb599d8db3706b4f106c65ee415a24e0e1fedb11ae7bb7ac1f0394b0f09176",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 132,
       "hasStructuralAnalysis": true
     },
     "docs/plans/P1.5-parser-hardening.md": {
@@ -225,22 +295,22 @@
     },
     "pyproject.toml": {
       "filePath": "pyproject.toml",
-      "contentHash": "86088b1720ef3acb339145d5d1ff79d089e86ecb50a0247c771b1e5fe5f64269",
+      "contentHash": "c55a409490fd8013c0df79583a7449ccb0e4f1eb4449aa9b6ea530ef51077cea",
       "functions": [],
       "classes": [],
       "imports": [],
       "exports": [],
-      "totalLines": 54,
+      "totalLines": 56,
       "hasStructuralAnalysis": true
     },
     "README.md": {
       "filePath": "README.md",
-      "contentHash": "5de95a5c2e5859d8d4acda5aed4403d8de5f7da5c78083017f7ca03472c782f7",
+      "contentHash": "6cd82e0ddf893fde1967f30928810b781e14723039c1704d2f78787800cb6734",
       "functions": [],
       "classes": [],
       "imports": [],
       "exports": [],
-      "totalLines": 402,
+      "totalLines": 433,
       "hasStructuralAnalysis": true
     },
     "ruff.toml": {
@@ -596,7 +666,7 @@
     },
     "src/tsql_util/cli.py": {
       "filePath": "src/tsql_util/cli.py",
-      "contentHash": "2203cdbac2e21f79528648558b30d271924f0bea8968ae4f0962a84158ebba41",
+      "contentHash": "24f36142d4283b4ff24d5b3358b49211ce9c8c3db7fc1668c669922ac9d4263f",
       "functions": [
         {
           "name": "_print_result_list",
@@ -607,6 +677,24 @@
           "returnType": "None",
           "exported": true,
           "lineCount": 26
+        },
+        {
+          "name": "_print_migrate_result",
+          "params": [
+            "result"
+          ],
+          "returnType": "None",
+          "exported": true,
+          "lineCount": 36
+        },
+        {
+          "name": "_print_status_rows",
+          "params": [
+            "rows"
+          ],
+          "returnType": "None",
+          "exported": true,
+          "lineCount": 36
         },
         {
           "name": "parse",
@@ -682,6 +770,98 @@
           "returnType": "None",
           "exported": true,
           "lineCount": 71
+        },
+        {
+          "name": "_load_project",
+          "params": [
+            "project"
+          ],
+          "returnType": "\"migrate_config.MigrateConfig\"",
+          "exported": true,
+          "lineCount": 9
+        },
+        {
+          "name": "migrate_init",
+          "params": [
+            "project",
+            "force"
+          ],
+          "returnType": "None",
+          "exported": true,
+          "lineCount": 14
+        },
+        {
+          "name": "migrate_new",
+          "params": [
+            "name",
+            "project",
+            "from_source",
+            "from_target"
+          ],
+          "returnType": "None",
+          "exported": true,
+          "lineCount": 43
+        },
+        {
+          "name": "migrate_up",
+          "params": [
+            "project",
+            "continue_on_error"
+          ],
+          "returnType": "None",
+          "exported": true,
+          "lineCount": 23
+        },
+        {
+          "name": "_do_rollback",
+          "params": [
+            "project",
+            "steps"
+          ],
+          "returnType": "None",
+          "exported": true,
+          "lineCount": 32
+        },
+        {
+          "name": "migrate_rollback",
+          "params": [
+            "project",
+            "steps"
+          ],
+          "returnType": "None",
+          "exported": true,
+          "lineCount": 6
+        },
+        {
+          "name": "migrate_down",
+          "params": [
+            "project",
+            "steps"
+          ],
+          "returnType": "None",
+          "exported": true,
+          "lineCount": 6
+        },
+        {
+          "name": "migrate_status",
+          "params": [
+            "project",
+            "exit_code",
+            "quiet"
+          ],
+          "returnType": "None",
+          "exported": true,
+          "lineCount": 23
+        },
+        {
+          "name": "migrate_load",
+          "params": [
+            "project",
+            "schema"
+          ],
+          "returnType": "None",
+          "exported": true,
+          "lineCount": 28
         }
       ],
       "classes": [],
@@ -744,6 +924,12 @@
           ]
         },
         {
+          "source": "tsql_util.diff.pipeline",
+          "specifiers": [
+            "diff_dirs_to_sql"
+          ]
+        },
+        {
           "source": "tsql_util.diff.sql_emitter",
           "specifiers": [
             "emit_sql"
@@ -774,6 +960,39 @@
           "source": "tsql_util.generate.renderer",
           "specifiers": [
             "render_templates"
+          ]
+        },
+        {
+          "source": "tsql_util.migrate",
+          "specifiers": [
+            "migrate_config"
+          ]
+        },
+        {
+          "source": "tsql_util.migrate",
+          "specifiers": [
+            "migrate_layout"
+          ]
+        },
+        {
+          "source": "tsql_util.migrate",
+          "specifiers": [
+            "repository",
+            "runner",
+            "tracker"
+          ]
+        },
+        {
+          "source": "tsql_util.migrate.initializer",
+          "specifiers": [
+            "init_project"
+          ]
+        },
+        {
+          "source": "tsql_util.migrate.migration",
+          "specifiers": [
+            "render_blank",
+            "render_with_up"
           ]
         },
         {
@@ -834,15 +1053,26 @@
       ],
       "exports": [
         "_print_result_list",
+        "_print_migrate_result",
+        "_print_status_rows",
         "parse",
         "diff",
         "backup",
         "restore",
         "generate",
         "init_template",
-        "version_check"
+        "version_check",
+        "_load_project",
+        "migrate_init",
+        "migrate_new",
+        "migrate_up",
+        "_do_rollback",
+        "migrate_rollback",
+        "migrate_down",
+        "migrate_status",
+        "migrate_load"
       ],
-      "totalLines": 447,
+      "totalLines": 749,
       "hasStructuralAnalysis": true
     },
     "src/tsql_util/describe/__init__.py": {
@@ -1616,6 +1846,86 @@
         "diff_objects"
       ],
       "totalLines": 51,
+      "hasStructuralAnalysis": true
+    },
+    "src/tsql_util/diff/pipeline.py": {
+      "filePath": "src/tsql_util/diff/pipeline.py",
+      "contentHash": "e870b81ae07b1f0608396f8ba6eefe738962edf13365f1e3cbfad2bd0dc35aa9",
+      "functions": [
+        {
+          "name": "build_changes",
+          "params": [
+            "ds_source",
+            "ds_target"
+          ],
+          "returnType": "list[Any]",
+          "exported": true,
+          "lineCount": 21
+        },
+        {
+          "name": "diff_dirs_to_sql",
+          "params": [
+            "source",
+            "target"
+          ],
+          "returnType": "str",
+          "exported": true,
+          "lineCount": 9
+        }
+      ],
+      "classes": [],
+      "imports": [
+        {
+          "source": "pathlib",
+          "specifiers": [
+            "Path"
+          ]
+        },
+        {
+          "source": "typing",
+          "specifiers": [
+            "Any"
+          ]
+        },
+        {
+          "source": "tsql_util.diff.index_diff",
+          "specifiers": [
+            "diff_indexes"
+          ]
+        },
+        {
+          "source": "tsql_util.diff.loader",
+          "specifiers": [
+            "DescriptionSet",
+            "load_description_set"
+          ]
+        },
+        {
+          "source": "tsql_util.diff.object_diff",
+          "specifiers": [
+            "diff_objects"
+          ]
+        },
+        {
+          "source": "tsql_util.diff.sql_emitter",
+          "specifiers": [
+            "emit_sql"
+          ]
+        },
+        {
+          "source": "tsql_util.diff.table_diff",
+          "specifiers": [
+            "TableAdded",
+            "TableDropped",
+            "diff_tables"
+          ]
+        }
+      ],
+      "exports": [
+        "build_changes",
+        "diff_dirs_to_sql"
+      ],
+      "totalLines": 47,
       "hasStructuralAnalysis": true
     },
     "src/tsql_util/diff/sql_emitter.py": {
@@ -2432,6 +2742,768 @@
         "render_templates"
       ],
       "totalLines": 175,
+      "hasStructuralAnalysis": true
+    },
+    "src/tsql_util/migrate/__init__.py": {
+      "filePath": "src/tsql_util/migrate/__init__.py",
+      "contentHash": "6a3239c48a6ef6f23afb176fcf5230ac8a8ca3de3dd65c31a3e39670ea61b060",
+      "functions": [],
+      "classes": [],
+      "imports": [
+        {
+          "source": "tsql_util.migrate.migration",
+          "specifiers": [
+            "Migration"
+          ]
+        },
+        {
+          "source": "tsql_util.migrate.repository",
+          "specifiers": [
+            "AppliedRow",
+            "StatusRow"
+          ]
+        }
+      ],
+      "exports": [],
+      "totalLines": 9,
+      "hasStructuralAnalysis": true
+    },
+    "src/tsql_util/migrate/_starter/migrations/.gitkeep": {
+      "filePath": "src/tsql_util/migrate/_starter/migrations/.gitkeep",
+      "contentHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 1,
+      "hasStructuralAnalysis": false
+    },
+    "src/tsql_util/migrate/_starter/README.md": {
+      "filePath": "src/tsql_util/migrate/_starter/README.md",
+      "contentHash": "ab594af96f2871cab82c85e9eb35e2196413195725f62ad18de45dba7fab344f",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 57,
+      "hasStructuralAnalysis": true
+    },
+    "src/tsql_util/migrate/_starter/schema.sql": {
+      "filePath": "src/tsql_util/migrate/_starter/schema.sql",
+      "contentHash": "99fd72619ca929d7e2c4d88d9625da7fd2915dce8a62e854be3ca69005a3d9a1",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 5,
+      "hasStructuralAnalysis": true
+    },
+    "src/tsql_util/migrate/config.py": {
+      "filePath": "src/tsql_util/migrate/config.py",
+      "contentHash": "ee61c0c95b1b4ce9914c999a77c6041b5643384da2b28e6753a35848a0432786",
+      "functions": [
+        {
+          "name": "write_config",
+          "params": [
+            "cfg",
+            "root"
+          ],
+          "returnType": "Path",
+          "exported": true,
+          "lineCount": 20
+        },
+        {
+          "name": "read_config",
+          "params": [
+            "root"
+          ],
+          "returnType": "MigrateConfig",
+          "exported": true,
+          "lineCount": 13
+        },
+        {
+          "name": "resolved_migrations_dir",
+          "params": [
+            "root",
+            "cfg"
+          ],
+          "returnType": "Path",
+          "exported": true,
+          "lineCount": 2
+        },
+        {
+          "name": "resolved_schema_file",
+          "params": [
+            "root",
+            "cfg"
+          ],
+          "returnType": "Path",
+          "exported": true,
+          "lineCount": 2
+        }
+      ],
+      "classes": [
+        {
+          "name": "MigrateConfig",
+          "methods": [],
+          "properties": [
+            "migrations_dir",
+            "schema_file",
+            "tracking_schema",
+            "tracking_table"
+          ],
+          "exported": true,
+          "lineCount": 5
+        }
+      ],
+      "imports": [
+        {
+          "source": "tomllib",
+          "specifiers": [
+            "tomllib"
+          ]
+        },
+        {
+          "source": "dataclasses",
+          "specifiers": [
+            "dataclass"
+          ]
+        },
+        {
+          "source": "datetime",
+          "specifiers": [
+            "UTC",
+            "datetime"
+          ]
+        },
+        {
+          "source": "pathlib",
+          "specifiers": [
+            "Path"
+          ]
+        },
+        {
+          "source": "tomlkit",
+          "specifiers": [
+            "tomlkit"
+          ]
+        },
+        {
+          "source": "tomlkit",
+          "specifiers": [
+            "comment",
+            "document",
+            "nl",
+            "table"
+          ]
+        },
+        {
+          "source": "tsql_util.migrate",
+          "specifiers": [
+            "layout"
+          ]
+        }
+      ],
+      "exports": [
+        "MigrateConfig",
+        "write_config",
+        "read_config",
+        "resolved_migrations_dir",
+        "resolved_schema_file"
+      ],
+      "totalLines": 67,
+      "hasStructuralAnalysis": true
+    },
+    "src/tsql_util/migrate/initializer.py": {
+      "filePath": "src/tsql_util/migrate/initializer.py",
+      "contentHash": "fe72e967317e9c34633707ae8332656b7d4f319a953433b173ae1abc1098843b",
+      "functions": [
+        {
+          "name": "init_project",
+          "params": [
+            "root",
+            "force"
+          ],
+          "returnType": "list[Path]",
+          "exported": true,
+          "lineCount": 26
+        }
+      ],
+      "classes": [],
+      "imports": [
+        {
+          "source": "shutil",
+          "specifiers": [
+            "shutil"
+          ]
+        },
+        {
+          "source": "pathlib",
+          "specifiers": [
+            "Path"
+          ]
+        },
+        {
+          "source": "tsql_util.migrate",
+          "specifiers": [
+            "config",
+            "layout"
+          ]
+        }
+      ],
+      "exports": [
+        "init_project"
+      ],
+      "totalLines": 39,
+      "hasStructuralAnalysis": true
+    },
+    "src/tsql_util/migrate/layout.py": {
+      "filePath": "src/tsql_util/migrate/layout.py",
+      "contentHash": "f38189f05be4ca3559ca93d52febef47bdf6b1885b25f575da712057dfbf23ed",
+      "functions": [
+        {
+          "name": "config_path",
+          "params": [
+            "root"
+          ],
+          "returnType": "Path",
+          "exported": true,
+          "lineCount": 2
+        },
+        {
+          "name": "migrations_dir",
+          "params": [
+            "root"
+          ],
+          "returnType": "Path",
+          "exported": true,
+          "lineCount": 2
+        },
+        {
+          "name": "schema_path",
+          "params": [
+            "root"
+          ],
+          "returnType": "Path",
+          "exported": true,
+          "lineCount": 2
+        },
+        {
+          "name": "make_version",
+          "params": [
+            "now"
+          ],
+          "returnType": "str",
+          "exported": true,
+          "lineCount": 5
+        },
+        {
+          "name": "slugify",
+          "params": [
+            "name"
+          ],
+          "returnType": "str",
+          "exported": true,
+          "lineCount": 6
+        },
+        {
+          "name": "make_filename",
+          "params": [
+            "version",
+            "name"
+          ],
+          "returnType": "str",
+          "exported": true,
+          "lineCount": 3
+        },
+        {
+          "name": "parse_filename",
+          "params": [
+            "filename"
+          ],
+          "returnType": "tuple[str, str] | None",
+          "exported": true,
+          "lineCount": 6
+        }
+      ],
+      "classes": [],
+      "imports": [
+        {
+          "source": "re",
+          "specifiers": [
+            "re"
+          ]
+        },
+        {
+          "source": "datetime",
+          "specifiers": [
+            "UTC",
+            "datetime"
+          ]
+        },
+        {
+          "source": "pathlib",
+          "specifiers": [
+            "Path"
+          ]
+        }
+      ],
+      "exports": [
+        "config_path",
+        "migrations_dir",
+        "schema_path",
+        "make_version",
+        "slugify",
+        "make_filename",
+        "parse_filename"
+      ],
+      "totalLines": 57,
+      "hasStructuralAnalysis": true
+    },
+    "src/tsql_util/migrate/migration.py": {
+      "filePath": "src/tsql_util/migrate/migration.py",
+      "contentHash": "b5152cd0a024ead85c7fa306f43b43866a65001af4daa2f3bfba202f1ffb30c8",
+      "functions": [
+        {
+          "name": "checksum_of",
+          "params": [
+            "sql"
+          ],
+          "returnType": "str",
+          "exported": true,
+          "lineCount": 3
+        },
+        {
+          "name": "split_sections",
+          "params": [
+            "text"
+          ],
+          "returnType": "tuple[str, str]",
+          "exported": true,
+          "lineCount": 24
+        },
+        {
+          "name": "parse_migration_file",
+          "params": [
+            "path"
+          ],
+          "returnType": "Migration",
+          "exported": true,
+          "lineCount": 9
+        },
+        {
+          "name": "render_blank",
+          "params": [
+            "name"
+          ],
+          "returnType": "str",
+          "exported": true,
+          "lineCount": 3
+        },
+        {
+          "name": "render_with_up",
+          "params": [
+            "name",
+            "up_sql"
+          ],
+          "returnType": "str",
+          "exported": true,
+          "lineCount": 3
+        }
+      ],
+      "classes": [
+        {
+          "name": "Migration",
+          "methods": [
+            "checksum"
+          ],
+          "properties": [
+            "version",
+            "name",
+            "path",
+            "up_sql",
+            "down_sql"
+          ],
+          "exported": true,
+          "lineCount": 10
+        }
+      ],
+      "imports": [
+        {
+          "source": "hashlib",
+          "specifiers": [
+            "hashlib"
+          ]
+        },
+        {
+          "source": "re",
+          "specifiers": [
+            "re"
+          ]
+        },
+        {
+          "source": "dataclasses",
+          "specifiers": [
+            "dataclass"
+          ]
+        },
+        {
+          "source": "pathlib",
+          "specifiers": [
+            "Path"
+          ]
+        },
+        {
+          "source": "tsql_util.migrate",
+          "specifiers": [
+            "layout"
+          ]
+        }
+      ],
+      "exports": [
+        "checksum_of",
+        "split_sections",
+        "Migration",
+        "parse_migration_file",
+        "render_blank",
+        "render_with_up"
+      ],
+      "totalLines": 79,
+      "hasStructuralAnalysis": true
+    },
+    "src/tsql_util/migrate/repository.py": {
+      "filePath": "src/tsql_util/migrate/repository.py",
+      "contentHash": "86e3c238d77e55b10c902ebefbe7152f99dc2cfdcf86cd8aad6558c5746e43ea",
+      "functions": [
+        {
+          "name": "discover_migrations",
+          "params": [
+            "migrations_dir"
+          ],
+          "returnType": "list[Migration]",
+          "exported": true,
+          "lineCount": 8
+        },
+        {
+          "name": "compute_status",
+          "params": [
+            "migrations",
+            "applied"
+          ],
+          "returnType": "list[StatusRow]",
+          "exported": true,
+          "lineCount": 38
+        },
+        {
+          "name": "pending",
+          "params": [
+            "migrations",
+            "applied"
+          ],
+          "returnType": "list[Migration]",
+          "exported": true,
+          "lineCount": 6
+        },
+        {
+          "name": "has_pending_or_drift",
+          "params": [
+            "rows"
+          ],
+          "returnType": "bool",
+          "exported": true,
+          "lineCount": 3
+        }
+      ],
+      "classes": [
+        {
+          "name": "AppliedRow",
+          "methods": [],
+          "properties": [
+            "version",
+            "name",
+            "applied_at",
+            "checksum"
+          ],
+          "exported": true,
+          "lineCount": 5
+        },
+        {
+          "name": "StatusRow",
+          "methods": [],
+          "properties": [
+            "version",
+            "name",
+            "state",
+            "applied_at"
+          ],
+          "exported": true,
+          "lineCount": 5
+        }
+      ],
+      "imports": [
+        {
+          "source": "dataclasses",
+          "specifiers": [
+            "dataclass",
+            "field"
+          ]
+        },
+        {
+          "source": "pathlib",
+          "specifiers": [
+            "Path"
+          ]
+        },
+        {
+          "source": "tsql_util.migrate",
+          "specifiers": [
+            "layout"
+          ]
+        },
+        {
+          "source": "tsql_util.migrate.migration",
+          "specifiers": [
+            "Migration",
+            "parse_migration_file"
+          ]
+        }
+      ],
+      "exports": [
+        "AppliedRow",
+        "StatusRow",
+        "discover_migrations",
+        "compute_status",
+        "pending",
+        "has_pending_or_drift"
+      ],
+      "totalLines": 89,
+      "hasStructuralAnalysis": true
+    },
+    "src/tsql_util/migrate/runner.py": {
+      "filePath": "src/tsql_util/migrate/runner.py",
+      "contentHash": "945cd27a7b06f876b682d71453e1e9586c75c147117420beca2c3f422ef49fc6",
+      "functions": [
+        {
+          "name": "_exec_script",
+          "params": [
+            "conn",
+            "sql"
+          ],
+          "returnType": "None",
+          "exported": true,
+          "lineCount": 4
+        },
+        {
+          "name": "run_up",
+          "params": [
+            "conn",
+            "cfg",
+            "pending",
+            "continue_on_error"
+          ],
+          "returnType": "MigrateResult",
+          "exported": true,
+          "lineCount": 27
+        },
+        {
+          "name": "run_rollback",
+          "params": [
+            "conn",
+            "cfg",
+            "applied_migrations",
+            "steps"
+          ],
+          "returnType": "MigrateResult",
+          "exported": true,
+          "lineCount": 30
+        },
+        {
+          "name": "load_schema",
+          "params": [
+            "conn",
+            "cfg",
+            "schema_sql",
+            "baseline"
+          ],
+          "returnType": "MigrateResult",
+          "exported": true,
+          "lineCount": 31
+        }
+      ],
+      "classes": [
+        {
+          "name": "MigrateStep",
+          "methods": [],
+          "properties": [
+            "version",
+            "name",
+            "direction",
+            "status",
+            "error"
+          ],
+          "exported": true,
+          "lineCount": 6
+        },
+        {
+          "name": "MigrateResult",
+          "methods": [
+            "failed"
+          ],
+          "properties": [
+            "steps"
+          ],
+          "exported": true,
+          "lineCount": 6
+        }
+      ],
+      "imports": [
+        {
+          "source": "dataclasses",
+          "specifiers": [
+            "dataclass",
+            "field"
+          ]
+        },
+        {
+          "source": "typing",
+          "specifiers": [
+            "TYPE_CHECKING"
+          ]
+        },
+        {
+          "source": "tsql_util.migrate",
+          "specifiers": [
+            "tracker"
+          ]
+        },
+        {
+          "source": "tsql_util.migrate.config",
+          "specifiers": [
+            "MigrateConfig"
+          ]
+        },
+        {
+          "source": "tsql_util.migrate.migration",
+          "specifiers": [
+            "Migration"
+          ]
+        },
+        {
+          "source": "tsql_util.parse.sqlglot_facade",
+          "specifiers": [
+            "split_batches"
+          ]
+        }
+      ],
+      "exports": [
+        "MigrateStep",
+        "MigrateResult",
+        "_exec_script",
+        "run_up",
+        "run_rollback",
+        "load_schema"
+      ],
+      "totalLines": 133,
+      "hasStructuralAnalysis": true
+    },
+    "src/tsql_util/migrate/tracker.py": {
+      "filePath": "src/tsql_util/migrate/tracker.py",
+      "contentHash": "52704e03e49fda8932c116f1bef6eafc55199fd03e2c2003170c9d91ddeb1ce4",
+      "functions": [
+        {
+          "name": "_qualified",
+          "params": [
+            "cfg"
+          ],
+          "returnType": "str",
+          "exported": true,
+          "lineCount": 2
+        },
+        {
+          "name": "ensure_table",
+          "params": [
+            "conn",
+            "cfg"
+          ],
+          "returnType": "None",
+          "exported": true,
+          "lineCount": 19
+        },
+        {
+          "name": "applied_versions",
+          "params": [
+            "conn",
+            "cfg"
+          ],
+          "returnType": "dict[str, AppliedRow]",
+          "exported": true,
+          "lineCount": 15
+        },
+        {
+          "name": "record",
+          "params": [
+            "conn",
+            "cfg",
+            "m"
+          ],
+          "returnType": "None",
+          "exported": true,
+          "lineCount": 12
+        },
+        {
+          "name": "unrecord",
+          "params": [
+            "conn",
+            "cfg",
+            "version"
+          ],
+          "returnType": "None",
+          "exported": true,
+          "lineCount": 5
+        }
+      ],
+      "classes": [],
+      "imports": [
+        {
+          "source": "datetime",
+          "specifiers": [
+            "UTC",
+            "datetime"
+          ]
+        },
+        {
+          "source": "typing",
+          "specifiers": [
+            "TYPE_CHECKING"
+          ]
+        },
+        {
+          "source": "tsql_util.migrate.config",
+          "specifiers": [
+            "MigrateConfig"
+          ]
+        },
+        {
+          "source": "tsql_util.migrate.migration",
+          "specifiers": [
+            "Migration"
+          ]
+        },
+        {
+          "source": "tsql_util.migrate.repository",
+          "specifiers": [
+            "AppliedRow"
+          ]
+        }
+      ],
+      "exports": [
+        "_qualified",
+        "ensure_table",
+        "applied_versions",
+        "record",
+        "unrecord"
+      ],
+      "totalLines": 77,
       "hasStructuralAnalysis": true
     },
     "src/tsql_util/parse/__init__.py": {
@@ -4876,12 +5948,12 @@
     },
     "TASKS.md": {
       "filePath": "TASKS.md",
-      "contentHash": "a76e8556c15b766505e7f19ea917c7a9b86b01fbc8c11d424120e0e8cd8490cb",
+      "contentHash": "f5f8d9deee85e7fe19097081ad3f1c6428e5dc6cc6a5f69a19b30aa0d545e75b",
       "functions": [],
       "classes": [],
       "imports": [],
       "exports": [],
-      "totalLines": 26,
+      "totalLines": 33,
       "hasStructuralAnalysis": true
     },
     "tests/__init__.py": {
@@ -5302,6 +6374,179 @@
         "test_init_template_creates_files"
       ],
       "totalLines": 14,
+      "hasStructuralAnalysis": true
+    },
+    "tests/cli/test_migrate_command.py": {
+      "filePath": "tests/cli/test_migrate_command.py",
+      "contentHash": "a5c98d35a80f9b39a4e646b802461e1e96219f1c4db039324149ade4e1cb70df",
+      "functions": [
+        {
+          "name": "_fake_connect",
+          "params": [],
+          "exported": true,
+          "lineCount": 3
+        },
+        {
+          "name": "test_migrate_init_creates_files",
+          "params": [
+            "tmp_path"
+          ],
+          "returnType": "None",
+          "exported": true,
+          "lineCount": 5
+        },
+        {
+          "name": "test_migrate_init_reinit_without_force_exits_nonzero",
+          "params": [
+            "tmp_path"
+          ],
+          "returnType": "None",
+          "exported": true,
+          "lineCount": 4
+        },
+        {
+          "name": "test_migrate_init_reinit_with_force_succeeds",
+          "params": [
+            "tmp_path"
+          ],
+          "returnType": "None",
+          "exported": true,
+          "lineCount": 4
+        },
+        {
+          "name": "test_migrate_new_creates_file_with_correct_name",
+          "params": [
+            "tmp_path"
+          ],
+          "returnType": "None",
+          "exported": true,
+          "lineCount": 20
+        },
+        {
+          "name": "test_migrate_new_blank_has_no_sql_body",
+          "params": [
+            "tmp_path"
+          ],
+          "returnType": "None",
+          "exported": true,
+          "lineCount": 9
+        },
+        {
+          "name": "test_migrate_new_from_source_target",
+          "params": [
+            "tmp_path"
+          ],
+          "returnType": "None",
+          "exported": true,
+          "lineCount": 25
+        },
+        {
+          "name": "test_migrate_new_only_one_of_source_target_exits_nonzero",
+          "params": [
+            "tmp_path"
+          ],
+          "returnType": "None",
+          "exported": true,
+          "lineCount": 13
+        },
+        {
+          "name": "_init_project_with_migration",
+          "params": [
+            "tmp_path"
+          ],
+          "returnType": "Path",
+          "exported": true,
+          "lineCount": 5
+        },
+        {
+          "name": "test_migrate_status_exit_code_pending_exits_1",
+          "params": [
+            "tmp_path"
+          ],
+          "returnType": "None",
+          "exported": true,
+          "lineCount": 14
+        },
+        {
+          "name": "test_migrate_status_quiet_prints_no_table",
+          "params": [
+            "tmp_path"
+          ],
+          "returnType": "None",
+          "exported": true,
+          "lineCount": 15
+        },
+        {
+          "name": "test_migrate_status_exit_code_0_when_all_applied",
+          "params": [
+            "tmp_path"
+          ],
+          "returnType": "None",
+          "exported": true,
+          "lineCount": 30
+        }
+      ],
+      "classes": [],
+      "imports": [
+        {
+          "source": "contextlib",
+          "specifiers": [
+            "contextlib"
+          ]
+        },
+        {
+          "source": "re",
+          "specifiers": [
+            "re"
+          ]
+        },
+        {
+          "source": "pathlib",
+          "specifiers": [
+            "Path"
+          ]
+        },
+        {
+          "source": "unittest.mock",
+          "specifiers": [
+            "MagicMock",
+            "patch"
+          ]
+        },
+        {
+          "source": "typer.testing",
+          "specifiers": [
+            "CliRunner"
+          ]
+        },
+        {
+          "source": "tsql_util.cli",
+          "specifiers": [
+            "app"
+          ]
+        },
+        {
+          "source": "tsql_util.migrate.repository",
+          "specifiers": [
+            "AppliedRow"
+          ]
+        }
+      ],
+      "exports": [
+        "_fake_connect",
+        "test_migrate_init_creates_files",
+        "test_migrate_init_reinit_without_force_exits_nonzero",
+        "test_migrate_init_reinit_with_force_succeeds",
+        "test_migrate_new_creates_file_with_correct_name",
+        "test_migrate_new_blank_has_no_sql_body",
+        "test_migrate_new_from_source_target",
+        "test_migrate_new_only_one_of_source_target_exits_nonzero",
+        "_init_project_with_migration",
+        "test_migrate_status_exit_code_pending_exits_1",
+        "test_migrate_status_quiet_prints_no_table",
+        "test_migrate_status_exit_code_0_when_all_applied"
+      ],
+      "totalLines": 211,
       "hasStructuralAnalysis": true
     },
     "tests/cli/test_parse_command.py": {
@@ -6034,6 +7279,89 @@
         "test_whitespace_normalized_for_equality"
       ],
       "totalLines": 40,
+      "hasStructuralAnalysis": true
+    },
+    "tests/diff/test_pipeline.py": {
+      "filePath": "tests/diff/test_pipeline.py",
+      "contentHash": "cefc3747c2271da3c5d76151a074d6a06310868fde6297bf14862a972ca834e2",
+      "functions": [
+        {
+          "name": "_make_table",
+          "params": [
+            "schema",
+            "name"
+          ],
+          "returnType": "TableDescription",
+          "exported": true,
+          "lineCount": 7
+        },
+        {
+          "name": "test_diff_dirs_to_sql_empty_dirs",
+          "params": [
+            "tmp_path"
+          ],
+          "returnType": "None",
+          "exported": true,
+          "lineCount": 7
+        },
+        {
+          "name": "test_build_changes_table_added",
+          "params": [],
+          "returnType": "None",
+          "exported": true,
+          "lineCount": 12
+        },
+        {
+          "name": "test_build_changes_table_dropped",
+          "params": [],
+          "returnType": "None",
+          "exported": true,
+          "lineCount": 12
+        }
+      ],
+      "classes": [],
+      "imports": [
+        {
+          "source": "pathlib",
+          "specifiers": [
+            "Path"
+          ]
+        },
+        {
+          "source": "tsql_util.diff.loader",
+          "specifiers": [
+            "DescriptionSet"
+          ]
+        },
+        {
+          "source": "tsql_util.diff.pipeline",
+          "specifiers": [
+            "build_changes",
+            "diff_dirs_to_sql"
+          ]
+        },
+        {
+          "source": "tsql_util.diff.table_diff",
+          "specifiers": [
+            "TableAdded",
+            "TableDropped"
+          ]
+        },
+        {
+          "source": "tsql_util.schema",
+          "specifiers": [
+            "Column",
+            "TableDescription"
+          ]
+        }
+      ],
+      "exports": [
+        "_make_table",
+        "test_diff_dirs_to_sql_empty_dirs",
+        "test_build_changes_table_added",
+        "test_build_changes_table_dropped"
+      ],
+      "totalLines": 67,
       "hasStructuralAnalysis": true
     },
     "tests/diff/test_sql_emitter.py": {
@@ -6961,6 +8289,55 @@
       "totalLines": 1,
       "hasStructuralAnalysis": true
     },
+    "tests/integration/test_migrate_apply.py": {
+      "filePath": "tests/integration/test_migrate_apply.py",
+      "contentHash": "1d01e2e1e726ca74cf065a283e8a0d8e68c24f57c6496330e3b41be1590cde10",
+      "functions": [
+        {
+          "name": "_can_connect",
+          "params": [],
+          "returnType": "bool",
+          "exported": true,
+          "lineCount": 12
+        },
+        {
+          "name": "test_migrate_full_lifecycle",
+          "params": [
+            "tmp_path"
+          ],
+          "returnType": "None",
+          "exported": true,
+          "lineCount": 93
+        }
+      ],
+      "classes": [],
+      "imports": [
+        {
+          "source": "os",
+          "specifiers": [
+            "os"
+          ]
+        },
+        {
+          "source": "pathlib",
+          "specifiers": [
+            "Path"
+          ]
+        },
+        {
+          "source": "pytest",
+          "specifiers": [
+            "pytest"
+          ]
+        }
+      ],
+      "exports": [
+        "_can_connect",
+        "test_migrate_full_lifecycle"
+      ],
+      "totalLines": 143,
+      "hasStructuralAnalysis": true
+    },
     "tests/integration/test_snapshot_parse.py": {
       "filePath": "tests/integration/test_snapshot_parse.py",
       "contentHash": "6a21b8fb12b97e49272946279c1b8033bc086f6c6821df8f87c6cc5669c7f340",
@@ -7062,6 +8439,550 @@
         "test_parse_snapshot_tvp_cashcountdetails_round_trips"
       ],
       "totalLines": 141,
+      "hasStructuralAnalysis": true
+    },
+    "tests/migrate/__init__.py": {
+      "filePath": "tests/migrate/__init__.py",
+      "contentHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 1,
+      "hasStructuralAnalysis": true
+    },
+    "tests/migrate/test_layout_config.py": {
+      "filePath": "tests/migrate/test_layout_config.py",
+      "contentHash": "dd3beed33779c97714edb85d56264bad34b4352512c5c470b25154e6af13ddc4",
+      "functions": [
+        {
+          "name": "test_make_version_format",
+          "params": [],
+          "exported": true,
+          "lineCount": 3
+        },
+        {
+          "name": "test_make_version_default_is_utc_string",
+          "params": [],
+          "exported": true,
+          "lineCount": 7
+        },
+        {
+          "name": "test_slugify_lowercase",
+          "params": [],
+          "exported": true,
+          "lineCount": 2
+        },
+        {
+          "name": "test_slugify_non_alnum_to_underscore",
+          "params": [],
+          "exported": true,
+          "lineCount": 2
+        },
+        {
+          "name": "test_slugify_collapse_underscores",
+          "params": [],
+          "exported": true,
+          "lineCount": 2
+        },
+        {
+          "name": "test_slugify_strip_underscores",
+          "params": [],
+          "exported": true,
+          "lineCount": 2
+        },
+        {
+          "name": "test_slugify_empty_fallback",
+          "params": [],
+          "exported": true,
+          "lineCount": 2
+        },
+        {
+          "name": "test_slugify_only_special_chars_fallback",
+          "params": [],
+          "exported": true,
+          "lineCount": 2
+        },
+        {
+          "name": "test_make_filename",
+          "params": [],
+          "exported": true,
+          "lineCount": 3
+        },
+        {
+          "name": "test_parse_filename_valid",
+          "params": [],
+          "exported": true,
+          "lineCount": 3
+        },
+        {
+          "name": "test_parse_filename_roundtrip",
+          "params": [],
+          "exported": true,
+          "lineCount": 6
+        },
+        {
+          "name": "test_parse_filename_rejects_no_version",
+          "params": [],
+          "exported": true,
+          "lineCount": 2
+        },
+        {
+          "name": "test_parse_filename_rejects_wrong_extension",
+          "params": [],
+          "exported": true,
+          "lineCount": 2
+        },
+        {
+          "name": "test_parse_filename_rejects_bad_version",
+          "params": [],
+          "exported": true,
+          "lineCount": 2
+        },
+        {
+          "name": "test_write_read_default_config",
+          "params": [
+            "tmp_path"
+          ],
+          "exported": true,
+          "lineCount": 9
+        },
+        {
+          "name": "test_write_read_custom_config",
+          "params": [
+            "tmp_path"
+          ],
+          "exported": true,
+          "lineCount": 13
+        },
+        {
+          "name": "test_config_path_location",
+          "params": [
+            "tmp_path"
+          ],
+          "exported": true,
+          "lineCount": 4
+        }
+      ],
+      "classes": [],
+      "imports": [
+        {
+          "source": "datetime",
+          "specifiers": [
+            "UTC",
+            "datetime"
+          ]
+        },
+        {
+          "source": "pathlib",
+          "specifiers": [
+            "Path"
+          ]
+        },
+        {
+          "source": "tsql_util.migrate",
+          "specifiers": [
+            "layout"
+          ]
+        },
+        {
+          "source": "tsql_util.migrate.config",
+          "specifiers": [
+            "MigrateConfig",
+            "read_config",
+            "write_config"
+          ]
+        }
+      ],
+      "exports": [
+        "test_make_version_format",
+        "test_make_version_default_is_utc_string",
+        "test_slugify_lowercase",
+        "test_slugify_non_alnum_to_underscore",
+        "test_slugify_collapse_underscores",
+        "test_slugify_strip_underscores",
+        "test_slugify_empty_fallback",
+        "test_slugify_only_special_chars_fallback",
+        "test_make_filename",
+        "test_parse_filename_valid",
+        "test_parse_filename_roundtrip",
+        "test_parse_filename_rejects_no_version",
+        "test_parse_filename_rejects_wrong_extension",
+        "test_parse_filename_rejects_bad_version",
+        "test_write_read_default_config",
+        "test_write_read_custom_config",
+        "test_config_path_location"
+      ],
+      "totalLines": 129,
+      "hasStructuralAnalysis": true
+    },
+    "tests/migrate/test_migration.py": {
+      "filePath": "tests/migrate/test_migration.py",
+      "contentHash": "425d343e6cc4694076d415cb58dcfb8711f7705b3790c24e7e58101466e1fb7e",
+      "functions": [
+        {
+          "name": "test_split_sections_basic",
+          "params": [],
+          "exported": true,
+          "lineCount": 14
+        },
+        {
+          "name": "test_split_sections_go_inside_body",
+          "params": [],
+          "exported": true,
+          "lineCount": 17
+        },
+        {
+          "name": "test_split_sections_missing_down",
+          "params": [],
+          "exported": true,
+          "lineCount": 8
+        },
+        {
+          "name": "test_split_sections_ignores_text_before_markers",
+          "params": [],
+          "exported": true,
+          "lineCount": 12
+        },
+        {
+          "name": "test_split_sections_case_insensitive",
+          "params": [],
+          "exported": true,
+          "lineCount": 5
+        },
+        {
+          "name": "test_split_sections_flexible_whitespace",
+          "params": [],
+          "exported": true,
+          "lineCount": 5
+        },
+        {
+          "name": "test_checksum_of_stability",
+          "params": [],
+          "exported": true,
+          "lineCount": 3
+        },
+        {
+          "name": "test_checksum_of_is_hex_string",
+          "params": [],
+          "exported": true,
+          "lineCount": 4
+        },
+        {
+          "name": "test_checksum_of_difference",
+          "params": [],
+          "exported": true,
+          "lineCount": 2
+        },
+        {
+          "name": "test_parse_migration_file",
+          "params": [
+            "tmp_path"
+          ],
+          "exported": true,
+          "lineCount": 10
+        },
+        {
+          "name": "test_parse_migration_file_bad_filename",
+          "params": [
+            "tmp_path"
+          ],
+          "exported": true,
+          "lineCount": 5
+        },
+        {
+          "name": "test_migration_checksum_property",
+          "params": [
+            "tmp_path"
+          ],
+          "exported": true,
+          "lineCount": 7
+        },
+        {
+          "name": "test_render_blank_contains_both_markers",
+          "params": [],
+          "exported": true,
+          "lineCount": 4
+        },
+        {
+          "name": "test_render_with_up_contains_both_markers",
+          "params": [],
+          "exported": true,
+          "lineCount": 4
+        },
+        {
+          "name": "test_render_with_up_contains_up_sql",
+          "params": [],
+          "exported": true,
+          "lineCount": 4
+        },
+        {
+          "name": "test_render_with_up_has_todo_note",
+          "params": [],
+          "exported": true,
+          "lineCount": 3
+        }
+      ],
+      "classes": [],
+      "imports": [
+        {
+          "source": "pathlib",
+          "specifiers": [
+            "Path"
+          ]
+        },
+        {
+          "source": "pytest",
+          "specifiers": [
+            "pytest"
+          ]
+        },
+        {
+          "source": "tsql_util.migrate.migration",
+          "specifiers": [
+            "checksum_of",
+            "parse_migration_file",
+            "render_blank",
+            "render_with_up",
+            "split_sections"
+          ]
+        }
+      ],
+      "exports": [
+        "test_split_sections_basic",
+        "test_split_sections_go_inside_body",
+        "test_split_sections_missing_down",
+        "test_split_sections_ignores_text_before_markers",
+        "test_split_sections_case_insensitive",
+        "test_split_sections_flexible_whitespace",
+        "test_checksum_of_stability",
+        "test_checksum_of_is_hex_string",
+        "test_checksum_of_difference",
+        "test_parse_migration_file",
+        "test_parse_migration_file_bad_filename",
+        "test_migration_checksum_property",
+        "test_render_blank_contains_both_markers",
+        "test_render_with_up_contains_both_markers",
+        "test_render_with_up_contains_up_sql",
+        "test_render_with_up_has_todo_note"
+      ],
+      "totalLines": 174,
+      "hasStructuralAnalysis": true
+    },
+    "tests/migrate/test_repository.py": {
+      "filePath": "tests/migrate/test_repository.py",
+      "contentHash": "02788e3dd186e5cc696c9e2338de8d38ee709060bc3c3fbc19e346b7aab380b6",
+      "functions": [
+        {
+          "name": "_write_migration",
+          "params": [
+            "directory",
+            "version",
+            "name",
+            "up_sql"
+          ],
+          "returnType": "Path",
+          "exported": true,
+          "lineCount": 9
+        },
+        {
+          "name": "test_discover_migrations_ordering",
+          "params": [
+            "tmp_path"
+          ],
+          "exported": true,
+          "lineCount": 10
+        },
+        {
+          "name": "test_discover_migrations_skips_non_matching",
+          "params": [
+            "tmp_path"
+          ],
+          "exported": true,
+          "lineCount": 7
+        },
+        {
+          "name": "test_discover_migrations_empty_dir",
+          "params": [
+            "tmp_path"
+          ],
+          "exported": true,
+          "lineCount": 3
+        },
+        {
+          "name": "test_compute_status_all_pending",
+          "params": [
+            "tmp_path"
+          ],
+          "exported": true,
+          "lineCount": 7
+        },
+        {
+          "name": "test_compute_status_applied",
+          "params": [
+            "tmp_path"
+          ],
+          "exported": true,
+          "lineCount": 15
+        },
+        {
+          "name": "test_compute_status_drifted",
+          "params": [
+            "tmp_path"
+          ],
+          "exported": true,
+          "lineCount": 13
+        },
+        {
+          "name": "test_compute_status_missing",
+          "params": [
+            "tmp_path"
+          ],
+          "exported": true,
+          "lineCount": 14
+        },
+        {
+          "name": "test_compute_status_sorted_by_version",
+          "params": [
+            "tmp_path"
+          ],
+          "exported": true,
+          "lineCount": 15
+        },
+        {
+          "name": "test_compute_status_mixed",
+          "params": [
+            "tmp_path"
+          ],
+          "exported": true,
+          "lineCount": 17
+        },
+        {
+          "name": "test_pending_returns_unapplied",
+          "params": [
+            "tmp_path"
+          ],
+          "exported": true,
+          "lineCount": 15
+        },
+        {
+          "name": "test_pending_all_applied",
+          "params": [
+            "tmp_path"
+          ],
+          "exported": true,
+          "lineCount": 5
+        },
+        {
+          "name": "test_has_pending_or_drift_all_applied",
+          "params": [],
+          "exported": true,
+          "lineCount": 3
+        },
+        {
+          "name": "test_has_pending_or_drift_pending",
+          "params": [],
+          "exported": true,
+          "lineCount": 3
+        },
+        {
+          "name": "test_has_pending_or_drift_drifted",
+          "params": [],
+          "exported": true,
+          "lineCount": 3
+        },
+        {
+          "name": "test_has_pending_or_drift_missing",
+          "params": [],
+          "exported": true,
+          "lineCount": 3
+        },
+        {
+          "name": "test_has_pending_or_drift_empty",
+          "params": [],
+          "exported": true,
+          "lineCount": 2
+        },
+        {
+          "name": "test_initializer_creates_files",
+          "params": [
+            "tmp_path"
+          ],
+          "exported": true,
+          "lineCount": 8
+        },
+        {
+          "name": "test_initializer_raises_on_re_init",
+          "params": [
+            "tmp_path"
+          ],
+          "exported": true,
+          "lineCount": 6
+        },
+        {
+          "name": "test_initializer_force_overwrites",
+          "params": [
+            "tmp_path"
+          ],
+          "exported": true,
+          "lineCount": 7
+        }
+      ],
+      "classes": [],
+      "imports": [
+        {
+          "source": "pathlib",
+          "specifiers": [
+            "Path"
+          ]
+        },
+        {
+          "source": "pytest",
+          "specifiers": [
+            "pytest"
+          ]
+        },
+        {
+          "source": "tsql_util.migrate.migration",
+          "specifiers": [
+            "checksum_of"
+          ]
+        },
+        {
+          "source": "tsql_util.migrate.repository",
+          "specifiers": [
+            "AppliedRow",
+            "StatusRow",
+            "compute_status",
+            "discover_migrations",
+            "has_pending_or_drift",
+            "pending"
+          ]
+        }
+      ],
+      "exports": [
+        "_write_migration",
+        "test_discover_migrations_ordering",
+        "test_discover_migrations_skips_non_matching",
+        "test_discover_migrations_empty_dir",
+        "test_compute_status_all_pending",
+        "test_compute_status_applied",
+        "test_compute_status_drifted",
+        "test_compute_status_missing",
+        "test_compute_status_sorted_by_version",
+        "test_compute_status_mixed",
+        "test_pending_returns_unapplied",
+        "test_pending_all_applied",
+        "test_has_pending_or_drift_all_applied",
+        "test_has_pending_or_drift_pending",
+        "test_has_pending_or_drift_drifted",
+        "test_has_pending_or_drift_missing",
+        "test_has_pending_or_drift_empty",
+        "test_initializer_creates_files",
+        "test_initializer_raises_on_re_init",
+        "test_initializer_force_overwrites"
+      ],
+      "totalLines": 248,
       "hasStructuralAnalysis": true
     },
     "tests/parse/__init__.py": {
