@@ -38,6 +38,7 @@ from tsql_util.schema import (
     TableDescription,
     TableTypeDescription,
     ToolMeta,
+    ViewColumn,
     ViewDescription,
 )
 
@@ -105,6 +106,57 @@ def test_view_round_trip(tmp_path: Path):
     )
     out = write_view(v, tmp_path, source_path=Path("a.sql"), parsed_at=PARSED_AT)
     assert read_view(out) == v
+
+
+def test_view_round_trip_with_provenance(tmp_path: Path):
+    v = ViewDescription(
+        schema="dbo",
+        name="IpcSummary",
+        body="CREATE VIEW dbo.IpcSummary AS\nSELECT Id, X + Y AS TotalQty FROM dbo.IpcDetail",
+        columns=[
+            ViewColumn(
+                name="Id",
+                source_schema="dbo",
+                source_object="IpcDetail",
+                source_column="Id",
+                source_kind="table",
+            ),
+            ViewColumn(name="TotalQty"),  # computed — empty provenance
+        ],
+        dependencies_references=["dbo.IpcDetail"],
+    )
+    out = write_view(v, tmp_path, source_path=Path("ipc.sql"), parsed_at=PARSED_AT)
+    assert read_view(out) == v
+
+
+def test_view_round_trip_legacy_string_columns(tmp_path: Path):
+    """A legacy `columns = ["a", "b"]` list is read back as name-only ViewColumns."""
+    import tomllib
+
+    out = write_view(
+        ViewDescription(schema="dbo", name="Legacy", body="CREATE VIEW dbo.Legacy AS SELECT a, b"),
+        tmp_path,
+        source_path=Path("l.sql"),
+        parsed_at=PARSED_AT,
+    )
+    # Rewrite the file with the legacy bare-string column shape.
+    text = out.read_text(encoding="utf-8")
+    body_line = next(line for line in text.splitlines() if line.startswith("body ="))
+    out.write_text(
+        '[view]\nschema = "dbo"\nname = "Legacy"\ncolumns = ["a", "a.*", "b"]\n'
+        + body_line
+        + '\n\n[dependencies]\nreferences = []\n',
+        encoding="utf-8",
+    )
+    # Sanity: the rewritten file is valid TOML with a list-of-strings columns value.
+    assert tomllib.loads(out.read_text(encoding="utf-8"))["view"]["columns"] == ["a", "a.*", "b"]
+
+    back = read_view(out)
+    assert back.columns == [
+        ViewColumn(name="a"),
+        ViewColumn(name="a.*"),
+        ViewColumn(name="b"),
+    ]
 
 
 def test_procedure_round_trip(tmp_path: Path):

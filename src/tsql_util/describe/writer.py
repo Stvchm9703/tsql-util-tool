@@ -22,6 +22,7 @@ from tsql_util.schema import (
     SynonymDescription,
     TableDescription,
     TableTypeDescription,
+    ViewColumn,
     ViewDescription,
 )
 
@@ -69,6 +70,24 @@ def _constraint_table(k: Constraint):
     if k.expression is not None:
         ct["expression"] = k.expression
     return ct
+
+
+def _view_column_table(c: ViewColumn):
+    """Emit one `[[view.columns]]` table: `name` always; `source_*` only when set.
+
+    Computed/unresolved columns stay a single `name = ...` line so diffs are quiet.
+    """
+    col = table()
+    col["name"] = c.name
+    if c.source_schema:
+        col["source_schema"] = c.source_schema
+    if c.source_object:
+        col["source_object"] = c.source_object
+    if c.source_column:
+        col["source_column"] = c.source_column
+    if c.source_kind:
+        col["source_kind"] = c.source_kind
+    return col
 
 
 def write_meta(m: DatabaseMeta, root: Path) -> Path:
@@ -136,7 +155,10 @@ def write_view(v: ViewDescription, root: Path, source_path: Path, parsed_at: str
     vw["schema"] = v.schema
     vw["name"] = v.name
     if v.columns:
-        vw["columns"] = list(v.columns)
+        cols = aot()
+        for c in v.columns:
+            cols.append(_view_column_table(c))
+        vw["columns"] = cols
     vw["body"] = string(normalize_whitespace(v.body), multiline=True)
     doc["view"] = vw
 

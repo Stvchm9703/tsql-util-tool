@@ -14,7 +14,7 @@ from .procedure import ProcedureDescription
 from .synonym import SynonymDescription
 from .table import TableDescription
 from .type_ import AliasTypeDescription, TableTypeDescription
-from .view import ViewDescription
+from .view import ViewColumn, ViewDescription
 
 __all__ = [
     "AliasTypeDescription",
@@ -34,5 +34,6 @@ __all__ = [
     "TableDescription",
     "TableTypeDescription",
     "ToolMeta",
+    "ViewColumn",
     "ViewDescription",
 ]

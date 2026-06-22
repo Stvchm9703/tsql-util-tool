@@ -12,7 +12,7 @@ def test_build_meta_with_no_ddl_uses_defaults_and_db_name():
     assert m.name == "MyDb"
     assert m.tool is not None
     assert m.tool.source == "parse"
-    assert m.tool.schema_version == 1
+    assert m.tool.schema_version == 2
     assert m.tool.sqlglot_version == sqlglot.__version__
     # backup_time must be a parseable ISO 8601 timestamp ending in Z (UTC).
     parsed = datetime.fromisoformat(m.tool.backup_time.replace("Z", "+00:00"))

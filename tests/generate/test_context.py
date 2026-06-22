@@ -15,6 +15,7 @@ from tsql_util.schema import (
     SynonymDescription,
     TableDescription,
     TableTypeDescription,
+    ViewColumn,
     ViewDescription,
 )
 
@@ -62,7 +63,15 @@ def _simple_ds() -> DescriptionSet:
         schema="dbo",
         name="ActiveUsers",
         body="CREATE VIEW dbo.ActiveUsers AS SELECT Id FROM dbo.Users",
-        columns=["Id"],
+        columns=[
+            ViewColumn(
+                name="Id",
+                source_schema="dbo",
+                source_object="Users",
+                source_column="Id",
+                source_kind="table",
+            )
+        ],
     )
     ds.procedures["dbo.GetUser"] = ProcedureDescription(
         schema="dbo",
@@ -122,7 +131,15 @@ def test_views_contain_columns_and_body():
     assert len(ctx["views"]) == 1
     v = ctx["views"][0]
     assert v["name"] == "ActiveUsers"
-    assert v["columns"] == ["Id"]
+    assert v["columns"] == [
+        {
+            "name": "Id",
+            "source_schema": "dbo",
+            "source_object": "Users",
+            "source_column": "Id",
+            "source_kind": "table",
+        }
+    ]
     assert "SELECT" in v["body"].upper()
 
 

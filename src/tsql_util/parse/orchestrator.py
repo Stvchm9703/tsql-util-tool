@@ -189,7 +189,7 @@ def _expand_view_stars(objects: list[Any]) -> None:
     a ``tbl.*`` cannot be resolved the literal is left in place for downstream
     tools to handle.
     """
-    from tsql_util.schema import TableDescription, ViewDescription
+    from tsql_util.schema import TableDescription, ViewColumn, ViewDescription
 
     tables_by_name: dict[str, TableDescription] = {}
     for obj in objects:
@@ -199,14 +199,14 @@ def _expand_view_stars(objects: list[Any]) -> None:
     for obj in objects:
         if not isinstance(obj, ViewDescription):
             continue
-        if not any(c.endswith(".*") or c == "*" for c in obj.columns):
+        if not any(c.name.endswith(".*") or c.name == "*" for c in obj.columns):
             continue
-        expanded: list[str] = []
+        expanded: list[ViewColumn] = []
         for c in obj.columns:
-            if c.endswith(".*"):
-                tbl = tables_by_name.get(c[:-2].lower())
+            if c.name.endswith(".*"):
+                tbl = tables_by_name.get(c.name[:-2].lower())
                 if tbl is not None:
-                    expanded.extend(col.name for col in tbl.columns)
+                    expanded.extend(ViewColumn(name=col.name) for col in tbl.columns)
                     continue
             expanded.append(c)
         obj.columns = expanded
