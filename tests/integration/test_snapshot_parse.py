@@ -88,7 +88,7 @@ def test_parse_snapshot_produces_meta(snapshot_desc: Path) -> None:
     meta = tomllib.loads(meta_path.read_text())
     assert meta["database"]["name"] == "LegacyDb"
     assert meta["tool"]["source"] == "parse"
-    assert meta["tool"]["schema_version"] == 1
+    assert meta["tool"]["schema_version"] == 2
     assert meta["tool"]["backup_time"].endswith("Z")
 
 
@@ -138,3 +138,53 @@ def test_parse_snapshot_tvp_cashcountdetails_round_trips(snapshot_desc: Path) ->
     col_names = [c["name"] for c in data["type"]["columns"]]
     for expected in ("DeviceId", "CenterCode", "CashCountId", "Denomination"):
         assert expected in col_names, f"{expected} missing from {col_names}"
+
+
+def test_parse_expands_view_star_with_provenance(tmp_path: Path) -> None:
+    """End-to-end: a table + a view selecting `ipc.*` resolves to explicit columns
+    with structured provenance through the real parse -> write -> read pipeline."""
+    from tsql_util.parse.orchestrator import parse_directory
+
+    ddl = tmp_path / "ddl"
+    ddl.mkdir()
+    (ddl / "IpcDetail.sql").write_text(
+        "CREATE TABLE dbo.IpcDetail ( Id INT NOT NULL, OrderId INT NULL, PartNo NVARCHAR(50) NULL );",
+        encoding="utf-8",
+    )
+    (ddl / "IpcSummary.sql").write_text(
+        "CREATE VIEW dbo.IpcSummary AS\n"
+        "SELECT ipc.*, ipc.OrderId AS OId, ipc.Id + 1 AS Bumped\n"
+        "FROM dbo.IpcDetail AS ipc",
+        encoding="utf-8",
+    )
+
+    out = tmp_path / "desc"
+    parse_directory(ddl, out, db_name="T", show_progress=False)
+
+    data = tomllib.loads((out / "views" / "dbo.IpcSummary.toml").read_text())
+    cols = data["view"]["columns"]
+    names = [c["name"] for c in cols]
+    assert names == ["Id", "OrderId", "PartNo", "OId", "Bumped"]
+
+    # ipc.* expanded with full table provenance.
+    assert cols[0] == {
+        "name": "Id",
+        "source_schema": "dbo",
+        "source_object": "IpcDetail",
+        "source_column": "Id",
+        "source_kind": "table",
+    }
+    # Aliased column keeps its output name but carries source provenance.
+    oid = next(c for c in cols if c["name"] == "OId")
+    assert oid["source_object"] == "IpcDetail"
+    assert oid["source_column"] == "OrderId"
+    assert oid["source_kind"] == "table"
+    # Computed column: name only, no source_* keys.
+    assert next(c for c in cols if c["name"] == "Bumped") == {"name": "Bumped"}
+
+    # And it round-trips back through the reader as ViewColumn instances.
+    from tsql_util.describe.reader import read_view
+
+    view = read_view(out / "views" / "dbo.IpcSummary.toml")
+    assert [c.name for c in view.columns] == ["Id", "OrderId", "PartNo", "OId", "Bumped"]
+    assert view.columns[0].source_kind == "table"

@@ -22,6 +22,7 @@ from tsql_util.parse.sqlglot_facade import parse_statements, split_batches
 from tsql_util.parse.synonym_parser import parse_synonym
 from tsql_util.parse.table_parser import parse_table, prepare_table_sql
 from tsql_util.parse.type_parser import parse_type
+from tsql_util.parse.view_columns import expand_views
 from tsql_util.parse.view_parser import parse_view_text
 
 
@@ -81,8 +82,9 @@ def parse_directory(
         if progress is not None:
             progress.stop()
 
-    # Resolve `tbl.*` in view column lists against the parsed tables (FR-2 step 4).
-    _expand_view_stars(objects)
+    # Resolve view columns (alias.* / bare * expansion + structured provenance)
+    # against the full parsed object set, in dependency order (design §5/§6).
+    expand_views(objects)
 
     # Write each parsed object via the right writer.
     output.mkdir(parents=True, exist_ok=True)
@@ -179,37 +181,6 @@ def _dispatch_batch(batch: str, *, pretty: bool = True) -> Any:
         return _Skipped(f"{kind} parse error: {e}")
 
     return _Skipped(f"unsupported AST kind: {kind!r}")
-
-
-def _expand_view_stars(objects: list[Any]) -> None:
-    """Replace ``tbl.*`` entries in each view's column list with that table's columns.
-
-    Only resolves against tables in *this* parse set; aliases from FROM are
-    matched by alias-name == table-name (the common case in the corpus). When
-    a ``tbl.*`` cannot be resolved the literal is left in place for downstream
-    tools to handle.
-    """
-    from tsql_util.schema import TableDescription, ViewColumn, ViewDescription
-
-    tables_by_name: dict[str, TableDescription] = {}
-    for obj in objects:
-        if isinstance(obj, TableDescription):
-            tables_by_name[obj.name.lower()] = obj
-
-    for obj in objects:
-        if not isinstance(obj, ViewDescription):
-            continue
-        if not any(c.name.endswith(".*") or c.name == "*" for c in obj.columns):
-            continue
-        expanded: list[ViewColumn] = []
-        for c in obj.columns:
-            if c.name.endswith(".*"):
-                tbl = tables_by_name.get(c.name[:-2].lower())
-                if tbl is not None:
-                    expanded.extend(ViewColumn(name=col.name) for col in tbl.columns)
-                    continue
-            expanded.append(c)
-        obj.columns = expanded
 
 
 def _write_object(obj: Any, output: Path, *, parsed_at: str) -> None:
