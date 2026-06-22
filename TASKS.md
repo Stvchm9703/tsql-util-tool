@@ -11,6 +11,13 @@
 
 ## Done
 
+**Feature: View column resolution & provenance** — design [`docs/superpowers/specs/2026-06-22-view-column-resolution-design.md`](docs/superpowers/specs/2026-06-22-view-column-resolution-design.md) · branch `feature/view-column-provenance`
+
+- [x] ~~**T1 — Data model + serialization migration** - `schema/view.py` (`ViewColumn`, `columns` → `list[ViewColumn]`), `describe/{writer,reader}.py` (`[[view.columns]]` array-of-tables + legacy `list[str]` compat), bump `schema_version` 1→2 (both constants), migrate `prisma/mapper.py` + `generate/context.py`. _Wave 1, foundational._~~ (2026-06-23)
+- [x] ~~**T2 — AST resolver module** - NEW `parse/view_columns.py` (`build_catalog`, `resolve_view_columns`, `expand_views`) + `tests/parse/test_view_columns.py` (17 tests, every §10 case). Alias→source resolution, synonym follow + warn, view-of-view topo order, never-crash fallback. _Wave 2, depends on T1._~~ (2026-06-23)
+- [x] ~~**T3 — Pipeline wiring + integration** - swap `orchestrator._expand_view_stars` → `expand_views` (old fn deleted), wire `expand_views` into `cli.py backup`, confirm `diff/{loader,object_diff}` diff views by body only (§8, no change), integration fixture in `tests/integration/test_snapshot_parse.py`. _Wave 3, depends on T2._~~ (2026-06-23)
+- [x] ~~**Gate** — `uv run pytest` 393 passed @ 85.10% coverage; `ruff check` / `ruff format --check` / `ty check` clean on all changed files (repo-wide pre-existing lint noise unchanged).~~ (2026-06-23)
+
 **Feature: `migrate` command group** — design `validated-sauteeing-teapot.md` + execution/contracts `migration-command.md`
 
 - [x] ~~**T1 — migrate pure-core** - `migrate/{__init__,layout,migration,repository,config,initializer}.py` + `_starter/*` + `tests/migrate/*` (offline unit-tested). _Wave 1, no deps._~~ (2026-06-20)
