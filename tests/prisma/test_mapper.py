@@ -11,7 +11,7 @@ from tsql_util.schema.base import (
 from tsql_util.schema.index import IndexColumn, IndexDescription
 from tsql_util.schema.table import TableDescription
 from tsql_util.schema.type_ import TableTypeDescription
-from tsql_util.schema.view import ViewDescription
+from tsql_util.schema.view import ViewColumn, ViewDescription
 
 
 def _field(model, name):
@@ -223,7 +223,8 @@ def test_valid_names_have_no_db_name():
 
 def test_schema_attr_on_every_block():
     table = _users_table()
-    view = ViewDescription(schema="sales", name="V", body="x", columns=["a"],
+    view = ViewDescription(schema="sales", name="V", body="x",
+                           columns=[ViewColumn(name="a")],
                            dependencies_references=[])
     tt = TableTypeDescription(schema="dbo", name="TVP",
                               columns=[Column(name="c", data_type="int")], kind="table")
@@ -246,7 +247,8 @@ def test_schemas_aggregation_sorted_unique():
 
 def test_view_placeholder_fields_and_emit_views():
     view = ViewDescription(schema="dbo", name="ActiveUsers", body="...",
-                           columns=["Id", "Email"], dependencies_references=[])
+                           columns=[ViewColumn(name="Id"), ViewColumn(name="Email")],
+                           dependencies_references=[])
     schema = build_prisma_schema([], [view], [], [])
     assert schema.emit_views is True
     assert "views" in schema.generator["previewFeatures"]

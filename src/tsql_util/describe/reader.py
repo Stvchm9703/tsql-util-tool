@@ -23,6 +23,7 @@ from tsql_util.schema import (
     TableDescription,
     TableTypeDescription,
     ToolMeta,
+    ViewColumn,
     ViewDescription,
 )
 
@@ -110,6 +111,23 @@ def read_table(path: Path) -> TableDescription:
     )
 
 
+def _view_column(item: Any) -> ViewColumn:
+    """Parse one view column entry, tolerating the legacy `list[str]` shape.
+
+    New shape: a table/dict with `name` plus optional `source_*`. Legacy shape: a
+    bare string (incl. `"a.*"`) wrapped as `ViewColumn(name=s)` with empty provenance.
+    """
+    if isinstance(item, str):
+        return ViewColumn(name=item)
+    return ViewColumn(
+        name=item["name"],
+        source_schema=item.get("source_schema", ""),
+        source_object=item.get("source_object", ""),
+        source_column=item.get("source_column", ""),
+        source_kind=item.get("source_kind", ""),
+    )
+
+
 def read_view(path: Path) -> ViewDescription:
     data = _load(path)
     v = data["view"]
@@ -117,7 +135,7 @@ def read_view(path: Path) -> ViewDescription:
         schema=v["schema"],
         name=v["name"],
         body=v["body"],
-        columns=list(v.get("columns", [])),
+        columns=[_view_column(c) for c in v.get("columns", [])],
         dependencies_references=list(data.get("dependencies", {}).get("references", [])),
     )
 

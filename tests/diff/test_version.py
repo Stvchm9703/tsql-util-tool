@@ -147,8 +147,8 @@ class TestSchemaVersionConstant:
         assert SCHEMA_VERSION >= 1
 
     def test_constant_is_current_version(self):
-        """Sanity check that SCHEMA_VERSION is 1 as per current meta.toml."""
-        assert SCHEMA_VERSION == 1
+        """Sanity check on the current tool schema version (bumped to 2 for ViewColumn)."""
+        assert SCHEMA_VERSION == 2
 
 
 # ---------------------------------------------------------------------------
@@ -203,8 +203,8 @@ class TestVersionCheckCommand:
         tgt = tmp_path / "tgt"
         src.mkdir()
         tgt.mkdir()
-        _write_minimal_meta(src, 1)
-        _write_minimal_meta(tgt, 1)
+        _write_minimal_meta(src, SCHEMA_VERSION)
+        _write_minimal_meta(tgt, SCHEMA_VERSION)
 
         runner = CliRunner()
         result = runner.invoke(app, ["version-check", str(src), str(tgt)])

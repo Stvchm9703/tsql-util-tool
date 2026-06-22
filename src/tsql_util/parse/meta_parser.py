@@ -10,7 +10,7 @@ from sqlglot import expressions as exp
 from tsql_util.parse.sqlglot_facade import parse_statements
 from tsql_util.schema import DatabaseMeta, ToolMeta
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 def build_meta(db_name: str, create_database_sql: str | None) -> DatabaseMeta:

@@ -2,7 +2,9 @@ from dataclasses import dataclass
 from typing import Literal
 
 # Current schema version produced by this tool.
-SCHEMA_VERSION: int = 1
+# v2: view columns are stored as an array-of-tables (`[[view.columns]]`) carrying
+# structured provenance (ViewColumn) instead of a bare list[str].
+SCHEMA_VERSION: int = 2
 
 
 @dataclass

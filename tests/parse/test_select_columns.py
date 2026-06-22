@@ -105,4 +105,4 @@ def test_orchestrator_expands_table_star_against_parsed_tables(tmp_path):
     import tomllib
 
     desc = tomllib.loads((out / "views" / "dbo.vw_FooStar.toml").read_text())
-    assert desc["view"]["columns"] == ["a", "b", "c"]
+    assert [c["name"] for c in desc["view"]["columns"]] == ["a", "b", "c"]

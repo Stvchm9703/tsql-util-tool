@@ -29,6 +29,7 @@ from tsql_util.schema import (
     TableDescription,
     TableTypeDescription,
     ToolMeta,
+    ViewColumn,
     ViewDescription,
 )
 
@@ -132,6 +133,36 @@ def test_write_view_preserves_body_as_multiline(tmp_path: Path):
     assert data["view"]["body"].startswith("CREATE VIEW")
     assert "SELECT Id FROM dbo.Users" in data["view"]["body"]
     assert data["dependencies"]["references"] == ["dbo.Users"]
+
+
+def test_write_view_columns_as_array_of_tables(tmp_path: Path):
+    v = ViewDescription(
+        schema="dbo",
+        name="IpcSummary",
+        body="CREATE VIEW dbo.IpcSummary AS SELECT Id, X + Y AS TotalQty FROM dbo.IpcDetail",
+        columns=[
+            ViewColumn(
+                name="Id",
+                source_schema="dbo",
+                source_object="IpcDetail",
+                source_column="Id",
+                source_kind="table",
+            ),
+            ViewColumn(name="TotalQty"),  # computed — source_* omitted
+        ],
+    )
+    out = write_view(v, tmp_path, source_path=Path("ipc.sql"), parsed_at=PARSED_AT)
+    _, data = _read(out)
+    cols = data["view"]["columns"]
+    assert cols[0] == {
+        "name": "Id",
+        "source_schema": "dbo",
+        "source_object": "IpcDetail",
+        "source_column": "Id",
+        "source_kind": "table",
+    }
+    # Computed column: only `name`, no source_* keys (keeps diffs quiet).
+    assert cols[1] == {"name": "TotalQty"}
 
 
 def test_write_procedure_with_parameters(tmp_path: Path):

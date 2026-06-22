@@ -24,7 +24,7 @@ def test_parse_fixture_produces_meta_and_per_object_files(tmp_path: Path):
     meta = tomllib.loads(meta_path.read_text())
     assert meta["database"]["name"] == "TestDb"
     assert meta["tool"]["source"] == "parse"
-    assert meta["tool"]["schema_version"] == 1
+    assert meta["tool"]["schema_version"] == 2
 
     # We have 2 table fixtures (Users, Orders), 1 view (ActiveUsers),
     # 1 proc (GetUserById), 1 function (FullName), 1 index (IX_Users_Email),

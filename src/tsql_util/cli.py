@@ -22,6 +22,7 @@ from tsql_util.migrate.initializer import init_project
 from tsql_util.migrate.migration import render_blank, render_with_up
 from tsql_util.parse.meta_parser import build_meta
 from tsql_util.parse.orchestrator import parse_directory
+from tsql_util.parse.view_columns import expand_views
 from tsql_util.prisma import build_prisma_schema, emit_prisma
 from tsql_util.restore.runner import restore_from_directory
 from tsql_util.schema.index import IndexDescription
@@ -286,6 +287,11 @@ def backup(
         indexes = ddl_extractor.extract_indexes(conn)
         synonyms = ddl_extractor.extract_synonyms(conn)
         alias_types = ddl_extractor.extract_alias_types(conn)
+
+        # Resolve view columns (alias.* / bare * expansion + structured provenance)
+        # against the extracted object set before writing them out (design §6).
+        # Provenance comes from the AST + catalog — no sys.columns / DMV query.
+        expand_views([*tables, *views, *synonyms, *alias_types])
 
         try:
             from rich.progress import (

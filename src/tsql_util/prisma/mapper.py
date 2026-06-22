@@ -300,8 +300,8 @@ def _table_type_to_model(tt: TableTypeDescription) -> PrismaModel:
 
 def _view_to_model(view: ViewDescription) -> PrismaModel:
     fields: list[PrismaField] = []
-    for col_name in view.columns:
-        fname, db_name = _ident(col_name)
+    for col in view.columns:
+        fname, db_name = _ident(col.name)
         fields.append(
             PrismaField(
                 name=fname,

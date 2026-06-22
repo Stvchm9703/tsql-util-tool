@@ -8,7 +8,7 @@ from tsql_util.parse._refs import extract_object_refs
 from tsql_util.parse.body_format import clean_routine_body
 from tsql_util.parse.select_columns import extract_view_columns
 from tsql_util.parse.sqlglot_facade import parse_statements
-from tsql_util.schema import ViewDescription
+from tsql_util.schema import ViewColumn, ViewDescription
 
 DEFAULT_SCHEMA = "dbo"
 
@@ -81,10 +81,13 @@ def parse_view_text(sql: str, *, pretty: bool = True) -> ViewDescription:
     body = clean_routine_body(sql, pretty=pretty)
     self_qn = f"{schema}.{name}"
     deps = extract_object_refs(body, exclude=self_qn)
+    # Name-only at parse time; literal `ipc.*` / `*` are preserved as the column
+    # name so the AST resolver post-pass (expand_views) can expand them with
+    # provenance against the full parsed object set.
     return ViewDescription(
         schema=schema,
         name=name,
         body=body,
-        columns=columns,
+        columns=[ViewColumn(name=c) for c in columns],
         dependencies_references=deps,
     )

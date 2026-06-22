@@ -59,12 +59,22 @@ def _table_dict(t: Any) -> dict:
     }
 
 
+def _view_column_dict(c: Any) -> dict:
+    return {
+        "name": c.name,
+        "source_schema": c.source_schema,
+        "source_object": c.source_object,
+        "source_column": c.source_column,
+        "source_kind": c.source_kind,
+    }
+
+
 def _view_dict(v: Any) -> dict:
     return {
         "schema": v.schema,
         "name": v.name,
         "qualified_name": v.qualified_name,
-        "columns": list(v.columns),
+        "columns": [_view_column_dict(c) for c in v.columns],
         "body": v.body,
         "dependencies": list(v.dependencies_references),
     }
