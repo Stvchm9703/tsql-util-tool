@@ -61,6 +61,7 @@
 </details>
 
 <!-- ABOUT THE PROJECT -->
+
 ## About The Project
 
 `tsql-util-tool` is a command-line utility for **Microsoft SQL Server (2017 / compatibility level 140)**
@@ -80,10 +81,10 @@ organized by kind. It is comment-tolerant, diff-friendly, and meant to live in G
 
 Why it exists:
 
-* **Schema as code** — every object becomes a small TOML file that reviews cleanly in a pull request.
-* **Body preservation** — views, procedures, and functions keep their raw T-SQL body verbatim, so dynamic
+- **Schema as code** — every object becomes a small TOML file that reviews cleanly in a pull request.
+- **Body preservation** — views, procedures, and functions keep their raw T-SQL body verbatim, so dynamic
   SQL, `MERGE`, and control flow are never re-rendered and lost.
-* **One tool, full lifecycle** — parse, back up, diff, restore, and generate all share the same model.
+- **One tool, full lifecycle** — parse, back up, diff, restore, and generate all share the same model.
 
 Handles tables, views, stored procedures, functions, indexes, alias types, table types (TVPs), and synonyms.
 
@@ -91,17 +92,18 @@ Handles tables, views, stored procedures, functions, indexes, alias types, table
 
 ### Built With
 
-* [![Python][Python-shield]][Python-url]
-* [![Typer][Typer-shield]][Typer-url]
-* [![sqlglot][sqlglot-shield]][sqlglot-url]
-* [![Jinja][Jinja-shield]][Jinja-url]
-* [![SQL Server][MSSQL-shield]][MSSQL-url]
+- [![Python][Python-shield]][Python-url]
+- [![Typer][Typer-shield]][Typer-url]
+- [![sqlglot][sqlglot-shield]][sqlglot-url]
+- [![Jinja][Jinja-shield]][Jinja-url]
+- [![SQL Server][MSSQL-shield]][MSSQL-url]
 
 Plus `rich`, `networkx`, `tomlkit`, and `pyodbc`, managed with [uv](https://docs.astral.sh/uv/).
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
 <!-- GETTING STARTED -->
+
 ## Getting Started
 
 `parse`, `diff`, and `generate` work fully offline. Only the live-database commands (`backup`, `restore`)
@@ -109,12 +111,12 @@ need a database connection and an ODBC driver.
 
 ### Prerequisites
 
-* **Python ≥ 3.13**
-* [**uv**](https://docs.astral.sh/uv/) — package & environment manager
+- **Python ≥ 3.13**
+- [**uv**](https://docs.astral.sh/uv/) — package & environment manager
   ```sh
   curl -LsSf https://astral.sh/uv/install.sh | sh
   ```
-* An **ODBC driver** for SQL Server (e.g. _ODBC Driver 17 for SQL Server_) — only required for `backup` / `restore`.
+- An **ODBC driver** for SQL Server (e.g. _ODBC Driver 17 for SQL Server_) — only required for `backup` / `restore`.
 
 ### Installation
 
@@ -156,6 +158,7 @@ MSSQL_DRIVER=ODBC Driver 17 for SQL Server
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
 <!-- USAGE EXAMPLES -->
+
 ## Usage
 
 Every command supports `--help`. The commands below mirror the offline → online workflow.
@@ -169,12 +172,12 @@ uv run tsql-util parse ./samples/ddl_clone_0504 -o ./out/snapshot --db-name MyDa
 ```
 
 | Option                             | Description                                                  |
-| ---------------------------------- | ----------------------------------------------------------- |
-| `DDL-DIR` (arg)                    | Directory of `.sql` files to walk and parse.                |
-| `-o, --output`                     | Description directory to write.                             |
-| `--db-name`                        | Database name recorded in `meta.toml` (default `DefaultDb`).|
-| `--pretty-body / --no-pretty-body` | Pretty-print view/proc/function bodies (default on).        |
-| `--prisma PATH`                    | Also emit a Prisma schema file at `PATH`.                   |
+| ---------------------------------- | ------------------------------------------------------------ |
+| `DDL-DIR` (arg)                    | Directory of `.sql` files to walk and parse.                 |
+| `-o, --output`                     | Description directory to write.                              |
+| `--db-name`                        | Database name recorded in `meta.toml` (default `DefaultDb`). |
+| `--pretty-body / --no-pretty-body` | Pretty-print view/proc/function bodies (default on).         |
+| `--prisma PATH`                    | Also emit a Prisma schema file at `PATH`.                    |
 
 #### `backup` — live database → description directory (+ CSV data)
 
@@ -296,6 +299,7 @@ handy for trying `diff` and `generate` without a database.
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
 <!-- ROADMAP -->
+
 ## Roadmap
 
 - [x] Parse DDL → TOML description directory
@@ -319,6 +323,7 @@ See the [open issues](https://github.com/Stvchm9703/tsql-util-tool/issues) and
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
 <!-- CONTRIBUTING -->
+
 ## Contributing
 
 Contributions make the open-source community a great place to learn and build. **Any contributions you make
@@ -370,18 +375,19 @@ samples/            # example DDL + description snapshots
 
 ### Conventions
 
-* **Tests define behavior.** Each module under `src/tsql_util/<area>/` has a matching `tests/<area>/`. Add or
+- **Tests define behavior.** Each module under `src/tsql_util/<area>/` has a matching `tests/<area>/`. Add or
   update tests with any change and keep the coverage gate green.
-* **Preserve raw bodies.** Never re-render view/procedure/function bodies through sqlglot — store the source
+- **Preserve raw bodies.** Never re-render view/procedure/function bodies through sqlglot — store the source
   verbatim. Only tables, indexes, and TVP columns route type names through sqlglot for normalization.
-* **Description schema is versioned.** `meta.toml` carries `tool.schema_version`. Bump it (and the reader)
+- **Description schema is versioned.** `meta.toml` carries `tool.schema_version`. Bump it (and the reader)
   when the description shape changes.
-* **Match the surrounding style.** Type hints, dataclasses for the schema model, Typer for CLI wiring, `rich`
+- **Match the surrounding style.** Type hints, dataclasses for the schema model, Typer for CLI wiring, `rich`
   for terminal output. Run `ruff` and `ty` before opening a PR.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
 <!-- LICENSE -->
+
 ## License
 
 No license file has been added to this repository yet. Until one is declared, all rights are reserved by the
@@ -391,6 +397,7 @@ information.
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
 <!-- CONTACT -->
+
 ## Contact
 
 Steven CHM — [@Stvchm9703](https://github.com/Stvchm9703) — st.ch.inwork@gmail.com
@@ -400,16 +407,18 @@ Project Link: [https://github.com/Stvchm9703/tsql-util-tool](https://github.com/
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
 <!-- ACKNOWLEDGMENTS -->
+
 ## Acknowledgments
 
-* [sqlglot](https://github.com/tobymao/sqlglot) — SQL parsing & transpilation
-* [Typer](https://typer.tiangolo.com/) and [Rich](https://github.com/Textualize/rich) — CLI & terminal UI
-* [uv](https://docs.astral.sh/uv/) and [Ruff](https://docs.astral.sh/ruff/) — tooling by Astral
-* [Best-README-Template](https://github.com/othneildrew/Best-README-Template) — this README's structure
+- [sqlglot](https://github.com/tobymao/sqlglot) — SQL parsing & transpilation
+- [Typer](https://typer.tiangolo.com/) and [Rich](https://github.com/Textualize/rich) — CLI & terminal UI
+- [uv](https://docs.astral.sh/uv/) and [Ruff](https://docs.astral.sh/ruff/) — tooling by Astral
+- [Best-README-Template](https://github.com/othneildrew/Best-README-Template) — this README's structure
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
 <!-- MARKDOWN LINKS & IMAGES -->
+
 [contributors-shield]: https://img.shields.io/github/contributors/Stvchm9703/tsql-util-tool.svg?style=for-the-badge
 [contributors-url]: https://github.com/Stvchm9703/tsql-util-tool/graphs/contributors
 [forks-shield]: https://img.shields.io/github/forks/Stvchm9703/tsql-util-tool.svg?style=for-the-badge
