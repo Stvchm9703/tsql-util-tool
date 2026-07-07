@@ -5,13 +5,12 @@ import typer
 from dotenv import load_dotenv
 
 from tsql_util.backup import connector, data_dumper, ddl_extractor
+from tsql_util.datasync.merge_builder import DataSyncError
+from tsql_util.datasync.pipeline import build_datasync_sql
 from tsql_util.describe import writer
-from tsql_util.diff.index_diff import diff_indexes
 from tsql_util.diff.loader import load_description_set
-from tsql_util.diff.object_diff import diff_objects
-from tsql_util.diff.pipeline import diff_dirs_to_sql
+from tsql_util.diff.pipeline import build_changes, diff_dirs_to_sql
 from tsql_util.diff.sql_emitter import emit_sql
-from tsql_util.diff.table_diff import TableAdded, TableDropped, diff_tables
 from tsql_util.diff.version import check_versions, extract_schema_version
 from tsql_util.generate.context import build_context
 from tsql_util.generate.renderer import render_templates
@@ -239,23 +238,60 @@ def diff(
         if strict:
             raise typer.Exit(code=1)
 
-    changes = []
-    for qn in set(ds_source.tables) | set(ds_target.tables):
-        if qn in ds_source.tables and qn in ds_target.tables:
-            changes.extend(diff_tables(ds_source.tables[qn], ds_target.tables[qn]))
-        elif qn not in ds_source.tables:
-            changes.append(TableAdded(table=ds_target.tables[qn]))
-        else:
-            changes.append(TableDropped(table=ds_source.tables[qn]))
-    changes.extend(diff_objects(ds_source.views, ds_target.views))
-    changes.extend(diff_objects(ds_source.procedures, ds_target.procedures))
-    changes.extend(diff_objects(ds_source.functions, ds_target.functions))
-    changes.extend(diff_indexes(ds_source.indexes, ds_target.indexes))
+    changes = build_changes(ds_source, ds_target)
 
     sql = emit_sql(changes, source_label=str(source), target_label=str(target))
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(sql, encoding="utf-8")
     typer.echo(f"wrote migration ({source} -> {target}) to {output}")
+
+
+@app.command()
+def datasync(
+    source: Path = typer.Argument(
+        ...,
+        exists=True,
+        file_okay=False,
+        metavar="SOURCE",
+        help="Source snapshot dir: the CURRENT data (e.g. a `backup` output dir).",
+    ),
+    target: Path = typer.Argument(
+        ...,
+        exists=True,
+        file_okay=False,
+        metavar="TARGET",
+        help="Target snapshot dir: the DESIRED data to sync TO.",
+    ),
+    output: Path = typer.Option(..., "-o", "--output"),
+    project: Path = typer.Option(
+        Path("."), "-C", "--project", file_okay=False,
+        help="Project dir containing migrate.toml with [[data_sync.tables]].",
+    ),
+) -> None:
+    """Generate an upsert-only MERGE script syncing configured tables from CSVs.
+
+    Reads `[[data_sync.tables]]` from the project's migrate.toml, compares
+    each table's snapshot CSV in SOURCE vs TARGET, and emits a MERGE (upsert
+    only, no deletes) for rows that are new or changed in TARGET.
+    """
+    cfg = _load_project(project)
+
+    if not cfg.data_sync_tables:
+        typer.echo(
+            f"No [[data_sync.tables]] configured in {project}'s migrate.toml.",
+            err=True,
+        )
+        raise typer.Exit(code=1)
+
+    try:
+        sql = build_datasync_sql(source, target, cfg.data_sync_tables)
+    except DataSyncError as exc:
+        typer.echo(f"datasync error: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(sql, encoding="utf-8")
+    typer.echo(f"wrote data sync script ({source} -> {target}) to {output}")
 
 
 @app.command()
@@ -287,11 +323,12 @@ def backup(
         indexes = ddl_extractor.extract_indexes(conn)
         synonyms = ddl_extractor.extract_synonyms(conn)
         alias_types = ddl_extractor.extract_alias_types(conn)
+        table_types = ddl_extractor.extract_table_types(conn)
 
         # Resolve view columns (alias.* / bare * expansion + structured provenance)
         # against the extracted object set before writing them out (design §6).
         # Provenance comes from the AST + catalog — no sys.columns / DMV query.
-        expand_views([*tables, *views, *synonyms, *alias_types])
+        expand_views([*tables, *views, *synonyms, *alias_types, *table_types])
 
         try:
             from rich.progress import (
@@ -308,7 +345,7 @@ def backup(
 
         total = (
             len(tables) + len(views) + len(procs) + len(funcs)
-            + len(indexes) + len(synonyms) + len(alias_types)
+            + len(indexes) + len(synonyms) + len(alias_types) + len(table_types)
         )
 
         def _run_writes(update):
@@ -366,6 +403,14 @@ def backup(
                     "type", f"{a.schema}.{a.name}",
                     lambda a=a: writer.write_alias_type(
                         a, output, source_path=output, parsed_at=parsed_at
+                    ),
+                )
+            for t in table_types:
+                update(f"type {t.schema}.{t.name}")
+                _safe_write(
+                    "type", f"{t.schema}.{t.name}",
+                    lambda t=t: writer.write_table_type(
+                        t, output, source_path=output, parsed_at=parsed_at
                     ),
                 )
 

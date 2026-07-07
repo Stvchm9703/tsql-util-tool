@@ -66,6 +66,9 @@ def _normalize_expression(expr: str) -> str:
     return re.sub(r"\s+", " ", expr.strip()).lower()
 
 
+_AUTO_NAME_RE = re.compile(r"^(PK|FK|UQ|DF|CK)__.+__[0-9A-Fa-f]{8}$")
+
+
 def _structural_key(con: Constraint) -> Any:
     """Return a hashable structural identity key for a constraint.
 
@@ -118,10 +121,18 @@ def diff_tables(a: TableDescription, b: TableDescription) -> list[TableChange]:
 
     for key, con in a_cons.items():
         if key not in b_cons:
+            # One-sided drop: suppress noise from SQL Server auto-generated
+            # hash-suffix constraint names (e.g. FK__ReceiptRe__Print__53AD53A4)
+            # that only exist on this side because of an environment-specific
+            # regeneration, not a genuine structural change.
+            if _AUTO_NAME_RE.match(con.name):
+                continue
             changes.append(ConstraintDropped(table=ident, constraint=con))
 
     for key, con in b_cons.items():
         if key not in a_cons:
+            if _AUTO_NAME_RE.match(con.name):
+                continue
             changes.append(ConstraintAdded(table=ident, constraint=con))
 
     return changes

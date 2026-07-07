@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from dataclasses import replace as _dc_replace
 from typing import Any
 
 from tsql_util.diff.index_diff import IndexAdded, IndexDropped, IndexReplaced
@@ -16,7 +17,8 @@ from tsql_util.diff.table_diff import (
     TableAdded,
     TableDropped,
 )
-from tsql_util.schema import Column, ConstraintType, TableDescription
+from tsql_util.diff.type_diff import DependentRoutine, TypeAdded, TypeDropped, TypeReplaced, TypeSwap
+from tsql_util.schema import AliasTypeDescription, Column, ConstraintType, TableDescription
 
 
 def _q(s: str) -> str:
@@ -141,11 +143,15 @@ def _create_object(obj: Any) -> str:
 _LEADING_CREATE_RE = re.compile(r"^\s*CREATE\b", re.IGNORECASE)
 
 
-def _is_routine(obj: Any) -> bool:
-    """True for procedures/functions — objects that support an in-place ALTER."""
-    from tsql_util.schema import FunctionDescription, ProcedureDescription
+def _supports_alter(obj: Any) -> bool:
+    """True for views/procedures/functions — module-body objects that support
 
-    return isinstance(obj, (ProcedureDescription, FunctionDescription))
+    an in-place ``ALTER`` and must be emitted alone in their own batch
+    (terminated by ``GO``).
+    """
+    from tsql_util.schema import FunctionDescription, ProcedureDescription, ViewDescription
+
+    return isinstance(obj, (ViewDescription, ProcedureDescription, FunctionDescription))
 
 
 def _alter_object(obj: Any) -> str:
@@ -182,6 +188,62 @@ def _create_index(idx: Any) -> str:
 
 def _drop_table(t: TableDescription) -> str:
     return f"DROP TABLE {_q(t.schema)}.{_q(t.name)};"
+
+
+def _drop_type(t: Any) -> str:
+    return f"DROP TYPE {_q(t.schema)}.{_q(t.name)};"
+
+
+def _create_type(t: Any) -> str:
+    """Emit ``CREATE TYPE`` for an alias type or a TVP table type.
+
+    Alias: ``CREATE TYPE [s].[n] FROM <base> [NOT NULL];``
+    Table: ``CREATE TYPE [s].[n] AS TABLE (...)`` reusing ``_col_type_fragment``.
+    """
+    if isinstance(t, AliasTypeDescription):
+        nullability = "" if t.nullable else " NOT NULL"
+        return f"CREATE TYPE {_q(t.schema)}.{_q(t.name)} FROM {t.base_type}{nullability};"
+    cols = ",\n  ".join(f"{_q(c.name)} {_col_type_fragment(c)}" for c in t.columns)
+    return f"CREATE TYPE {_q(t.schema)}.{_q(t.name)} AS TABLE (\n  {cols}\n);"
+
+
+def _type_ref_pattern(schema: str, name: str) -> re.Pattern[str]:
+    """Word-boundary pattern matching ``schema.name`` or bare ``name``."""
+    return re.compile(rf"\b(?:{re.escape(schema)}\.)?{re.escape(name)}\b", re.IGNORECASE)
+
+
+def _emit_type_swap(swap: TypeSwap) -> str:
+    """Render the 5-step, GO-separated block for a ``TypeSwap``.
+
+    1. CREATE TYPE ``<name>__migtmp`` with the new definition.
+    2. ALTER each dependent's current body, type name -> ``<name>__migtmp``.
+    3. DROP TYPE (original name, now unreferenced).
+    4. CREATE TYPE (original name) with the new definition.
+    5. ALTER each dependent with its final body, referencing the original name.
+    """
+    schema = swap.before.schema
+    name = swap.before.name
+    tmp_name = f"{name}__migtmp"
+    pattern = _type_ref_pattern(schema, name)
+
+    steps: list[str] = []
+
+    tmp_type = _dc_replace(swap.after, name=tmp_name)
+    steps.append(_create_type(tmp_type) + "\nGO")
+
+    for dep in swap.dependents:
+        pre_obj = dep.source if dep.source is not None else dep.target
+        rewritten_body = pattern.sub(lambda m: m.group(0) + "__migtmp", pre_obj.body)
+        steps.append(_alter_object(_dc_replace(pre_obj, body=rewritten_body)) + "\nGO")
+
+    steps.append(_drop_type(swap.before) + "\nGO")
+    steps.append(_create_type(swap.after) + "\nGO")
+
+    for dep in swap.dependents:
+        final_obj = dep.target if dep.target is not None else dep.source
+        steps.append(_alter_object(final_obj) + "\nGO")
+
+    return "\n".join(steps)
 
 
 def _inline_constraint(con: Any) -> str | None:
@@ -237,18 +299,39 @@ def emit_sql(
     objects only in the source are dropped. When ``source_label``/``target_label``
     are given, a header comment documenting that direction is prepended.
 
-    Ordering: drops → column drops/alters → column adds → constraint drops →
-    constraint adds → object/index creates.
+    Ordering: drops → type drops → column drops/alters → column adds →
+    constraint drops → constraint adds → type creates → object/index creates.
+
+    Type drops are placed after object drops so dependent routines are already
+    dropped; type creates are placed before object/table creates so routines
+    that reference a new type can be created afterwards.
     """
     drops: list[str] = []
+    type_drops: list[str] = []
     col_drops: list[str] = []
     col_alters: list[str] = []
     col_adds: list[str] = []
     con_drops: list[str] = []
     con_adds: list[str] = []
+    swap_blocks: list[str] = []
+    type_creates: list[str] = []
     creates: list[str] = []
 
+    swapped_qns: set[str] = set()
     for c in changes:
+        if isinstance(c, TypeSwap):
+            swap_blocks.append(_emit_type_swap(c))
+            swapped_qns.update(dep.qualified_name for dep in c.dependents)
+
+    for c in changes:
+        if isinstance(c, TypeSwap):
+            continue
+        if isinstance(c, ObjectReplaced) and c.after.qualified_name in swapped_qns:
+            continue
+        if isinstance(c, ObjectAdded) and c.obj.qualified_name in swapped_qns:
+            continue
+        if isinstance(c, ObjectDropped) and c.obj.qualified_name in swapped_qns:
+            continue
         if isinstance(c, TableDropped):
             drops.append(_drop_table(c.table))
         elif isinstance(c, TableAdded):
@@ -256,14 +339,26 @@ def emit_sql(
         elif isinstance(c, ObjectDropped):
             drops.append(_drop_object(c.obj))
         elif isinstance(c, ObjectReplaced):
-            if _is_routine(c.after):
-                # Procedures/functions are altered in place — no DROP+CREATE.
-                creates.append(_alter_object(c.after))
+            if _supports_alter(c.after):
+                # Views/procedures/functions are altered in place — no DROP+CREATE.
+                # Module bodies must be alone in their batch: append GO.
+                creates.append(_alter_object(c.after) + "\nGO")
             else:
                 drops.append(_drop_object(c.before))
                 creates.append(_create_object(c.after))
         elif isinstance(c, ObjectAdded):
-            creates.append(_create_object(c.obj))
+            stmt = _create_object(c.obj)
+            if _supports_alter(c.obj):
+                # Module bodies must be alone in their batch: append GO.
+                stmt += "\nGO"
+            creates.append(stmt)
+        elif isinstance(c, TypeDropped):
+            type_drops.append(_drop_type(c.obj))
+        elif isinstance(c, TypeReplaced):
+            type_drops.append(_drop_type(c.before))
+            type_creates.append(_create_type(c.after))
+        elif isinstance(c, TypeAdded):
+            type_creates.append(_create_type(c.obj))
         elif isinstance(c, IndexDropped):
             drops.append(_drop_index(c.index))
         elif isinstance(c, IndexReplaced):
@@ -315,7 +410,18 @@ def emit_sql(
                     f" CHECK ({c.constraint.expression});"
                 )
 
-    all_parts = drops + col_drops + col_alters + col_adds + con_drops + con_adds + creates
+    all_parts = (
+        drops
+        + type_drops
+        + col_drops
+        + col_alters
+        + col_adds
+        + con_drops
+        + con_adds
+        + swap_blocks
+        + type_creates
+        + creates
+    )
     body = "\n".join(all_parts)
 
     if source_label is None and target_label is None:

@@ -2,6 +2,8 @@
 
 ## Active
 
+**Feature: Fix backup/diff pipeline + type handling & data sync** — plan [`docs/plans/data-sync-migration.md`](docs/plans/data-sync-migration.md)
+
 ## Waiting On
 
 ## Someday
@@ -10,6 +12,16 @@
 - [ ] Auto-repair legacy snapshots whose bodies contain raw `\r`
 
 ## Done
+
+**Feature: Fix backup/diff pipeline + type handling & data sync** — plan [`docs/plans/data-sync-migration.md`](docs/plans/data-sync-migration.md)
+
+- [x] ~~**Task4_ph1 — Backup: export table (TVP) types** - `ddl_extractor.extract_table_types` + `cli.backup` wiring via `writer.write_table_type`. [`docs/tasks/Task4_ph1_backup_export_table_types.md`](docs/tasks/Task4_ph1_backup_export_table_types.md). _Phase 1, foundational, no deps._~~ (2026-07-08) — gate green: 395 passed @ 84.98% coverage
+- [x] ~~**Task4_ph2 — Diff: suppress auto-hash-named constraint diffs** - one-sided `PK/FK/UQ/DF/CK__…__hash` suppression in `table_diff.diff_tables`. [`docs/tasks/Task4_ph2_diff_suppress_autoname_constraints.md`](docs/tasks/Task4_ph2_diff_suppress_autoname_constraints.md). _Phase 2, parallel, no code deps._~~ (2026-07-08) — gate green: 398 passed @ 85.01% coverage
+- [x] ~~**Task4_ph2 — Diff: ALTER VIEW + GO separators** - `_is_routine`→`_supports_alter` incl. views; `GO` after each module body in `sql_emitter.emit_sql`. [`docs/tasks/Task4_ph2_diff_alter_view_and_go.md`](docs/tasks/Task4_ph2_diff_alter_view_and_go.md). _Phase 2, lands before ph3 (same file)._~~ (2026-07-08) — gate green: 400 passed @ 84.89% coverage
+- [x] ~~**Task4_ph3 — Diff: type diffing (CREATE/DROP TYPE) + pipeline wiring** - new `diff/type_diff.py`, emitter `_create_type`/`_drop_type`, wire into `build_changes`, refactor `cli.diff`. [`docs/tasks/Task4_ph3_diff_type_diffing.md`](docs/tasks/Task4_ph3_diff_type_diffing.md). _Phase 3, depends on ph1 + ph2 (view/GO)._~~ (2026-07-08) — gate green: 420 passed @ 85.54% coverage
+- [x] ~~**Task4_ph4 — Diff: 5-step type swap for dependent routines** - `TypeSwap` in `build_changes`; contiguous GO-separated swap block in `emit_sql` + dedupe. [`docs/tasks/Task4_ph4_diff_type_swap.md`](docs/tasks/Task4_ph4_diff_type_swap.md). _Phase 4, depends on ph3._~~ (2026-07-08) — gate green: 424 passed @ 85.73% coverage
+- [x] ~~**Task4_ph5 — Data sync: `datasync` command + doc** - `data_sync.tables` config, new `datasync/` module (CSV→upsert-only MERGE), CLI, `docs/data-sync-plan.md`. [`docs/tasks/Task4_ph5_datasync_command.md`](docs/tasks/Task4_ph5_datasync_command.md). _Phase 5, depends on ph1; parallel to ph2–4._~~ (2026-07-08) — gate green: 436 passed @ 86.05% coverage
+- [x] ~~**Task4_ph6 — Gate + verification** - full `uv run pytest`, offline e2e diff on `samples/EPOS_{DEV,SIT}__260630_1808`, datasync e2e. [`docs/tasks/Task4_ph6_gate_verification.md`](docs/tasks/Task4_ph6_gate_verification.md). _Phase 6, depends on all._~~ (2026-07-08) — full suite 436 passed @ 86.05%; offline e2e diff + datasync e2e verified clean; one source-data quirk filed to `docs/issues/issue-tracker.md`
 
 **Feature: View column resolution & provenance** — design [`docs/superpowers/specs/2026-06-22-view-column-resolution-design.md`](docs/superpowers/specs/2026-06-22-view-column-resolution-design.md) · branch `feature/view-column-provenance`
 

@@ -19,6 +19,7 @@ from tsql_util.schema import (
     ProcedureDescription,
     SynonymDescription,
     TableDescription,
+    TableTypeDescription,
     ViewDescription,
 )
 
@@ -494,3 +495,27 @@ def extract_alias_types(
         )
         for schema, name, base_type, is_null in cur.fetchall()
     ]
+
+
+def extract_table_types(conn: pyodbc.Connection) -> list[TableTypeDescription]:
+    cur = conn.cursor()
+    cur.execute(
+        """
+        SELECT s.name, tt.name, tt.type_table_object_id
+        FROM sys.table_types tt
+        JOIN sys.schemas s ON tt.schema_id = s.schema_id
+        WHERE tt.is_user_defined = 1
+        ORDER BY s.name, tt.name
+        """
+    )
+    table_types: list[TableTypeDescription] = []
+    for schema, name, obj_id in cur.fetchall():
+        columns = _extract_columns(conn, obj_id)
+        table_types.append(
+            TableTypeDescription(
+                schema=schema,
+                name=name,
+                columns=columns,
+            )
+        )
+    return table_types

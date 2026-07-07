@@ -3,14 +3,22 @@
 from __future__ import annotations
 
 import tomllib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
 import tomlkit
-from tomlkit import comment, document, nl, table
+from tomlkit import aot, comment, document, nl, table
 
 from tsql_util.migrate import layout
+
+
+@dataclass
+class DataSyncTable:
+    """One `[[data_sync.tables]]` entry: a table synced by the `datasync` command."""
+
+    table: str
+    key_columns: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -19,6 +27,7 @@ class MigrateConfig:
     schema_file: str = layout.SCHEMA_FILENAME
     tracking_schema: str = layout.DEFAULT_TRACKING_SCHEMA
     tracking_table: str = layout.DEFAULT_TRACKING_TABLE
+    data_sync_tables: list[DataSyncTable] = field(default_factory=list)
 
 
 def write_config(cfg: MigrateConfig, root: Path) -> Path:
@@ -37,6 +46,17 @@ def write_config(cfg: MigrateConfig, root: Path) -> Path:
     m["tracking_table"] = cfg.tracking_table
     doc["migrate"] = m
 
+    if cfg.data_sync_tables:
+        tables_aot = aot()
+        for entry in cfg.data_sync_tables:
+            t = table()
+            t["table"] = entry.table
+            t["key_columns"] = entry.key_columns
+            tables_aot.append(t)
+        ds = table()
+        ds["tables"] = tables_aot
+        doc["data_sync"] = ds
+
     target = layout.config_path(root)
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(tomlkit.dumps(doc), encoding="utf-8")
@@ -50,11 +70,22 @@ def read_config(root: Path) -> MigrateConfig:
         data = tomllib.load(f)
     m = data.get("migrate", {})
     defaults = MigrateConfig()
+
+    raw_tables = data.get("data_sync", {}).get("tables", [])
+    data_sync_tables = [
+        DataSyncTable(
+            table=t["table"],
+            key_columns=list(t.get("key_columns", [])),
+        )
+        for t in raw_tables
+    ]
+
     return MigrateConfig(
         migrations_dir=m.get("migrations_dir", defaults.migrations_dir),
         schema_file=m.get("schema_file", defaults.schema_file),
         tracking_schema=m.get("tracking_schema", defaults.tracking_schema),
         tracking_table=m.get("tracking_table", defaults.tracking_table),
+        data_sync_tables=data_sync_tables,
     )
 
 

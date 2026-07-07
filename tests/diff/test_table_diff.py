@@ -184,6 +184,63 @@ def test_genuine_fk_ref_table_change_is_detected():
 
 
 # ---------------------------------------------------------------------------
+# One-sided auto-hash-named constraint suppression
+# ---------------------------------------------------------------------------
+
+
+def test_one_sided_auto_named_pk_drop_suppressed():
+    """A PK that only exists on the 'before' side is suppressed when its name
+    matches the SQL Server auto-generated hash pattern."""
+    col = Column(name="Id", data_type="INT", nullable=False)
+    pk_auto = Constraint(
+        type=ConstraintType.PRIMARY_KEY,
+        name="PK__CashCoun__53AD53A4",
+        columns=["Id"],
+        clustered=True,
+    )
+    a = _table(col, constraints=[pk_auto])
+    b = _table(col, constraints=[])
+    changes = diff_tables(a, b)
+    assert changes == [], f"Expected no changes, got: {changes}"
+
+
+def test_one_sided_auto_named_fk_add_suppressed():
+    """An FK that only exists on the 'after' side is suppressed when its name
+    matches the SQL Server auto-generated hash pattern."""
+    col_id = Column(name="Id", data_type="INT", nullable=False)
+    col_dev = Column(name="DeviceId", data_type="INT", nullable=True)
+    fk_auto = Constraint(
+        type=ConstraintType.FOREIGN_KEY,
+        name="FK__CashCount__Devic__53AD53A4",
+        columns=["DeviceId"],
+        fk=ForeignKeyRef(
+            ref_schema="dbo", ref_table="PosTerminalDevice", ref_columns=["Id"],
+            on_delete="NO ACTION", on_update="NO ACTION",
+        ),
+    )
+    a = _table(col_id, col_dev, constraints=[])
+    b = _table(col_id, col_dev, constraints=[fk_auto])
+    changes = diff_tables(a, b)
+    assert changes == [], f"Expected no changes, got: {changes}"
+
+
+def test_one_sided_explicitly_named_constraint_still_reported():
+    """A one-sided constraint with an explicit (non-hash) name must still be
+    reported as a genuine drop, not suppressed."""
+    col = Column(name="Age", data_type="INT", nullable=False)
+    ck_explicit = Constraint(
+        type=ConstraintType.CHECK, name="CK_Age_Explicit", columns=[], expression="Age > 0"
+    )
+    a = _table(col, constraints=[ck_explicit])
+    b = _table(col, constraints=[])
+    changes = diff_tables(a, b)
+    assert any(
+        isinstance(c, ConstraintDropped) and c.constraint.name == "CK_Age_Explicit"
+        for c in changes
+    )
+
+
+# ---------------------------------------------------------------------------
 # Nullability-only column change
 # ---------------------------------------------------------------------------
 

@@ -7,8 +7,11 @@ from tsql_util.diff.table_diff import (
     ColumnDropped,
     ConstraintAdded,
     ConstraintDropped,
+    TableAdded,
 )
+from tsql_util.diff.type_diff import DependentRoutine, TypeAdded, TypeDropped, TypeReplaced, TypeSwap
 from tsql_util.schema import (
+    AliasTypeDescription,
     Column,
     Constraint,
     ConstraintType,
@@ -18,6 +21,8 @@ from tsql_util.schema import (
     IndexColumn,
     IndexDescription,
     ProcedureDescription,
+    TableDescription,
+    TableTypeDescription,
     ViewDescription,
 )
 
@@ -73,7 +78,7 @@ def test_emit_altered_column():
     assert "ALTER COLUMN [Email] NVARCHAR(255) NOT NULL" in sql
 
 
-def test_emit_drop_then_create_for_replaced_view():
+def test_changed_view_emits_alter_view():
     before = ViewDescription(
         schema="dbo", name="V1", body="CREATE VIEW dbo.V1 AS SELECT 1 AS x"
     )
@@ -81,10 +86,9 @@ def test_emit_drop_then_create_for_replaced_view():
         schema="dbo", name="V1", body="CREATE VIEW dbo.V1 AS SELECT 2 AS x"
     )
     sql = emit_sql([ObjectReplaced(before=before, after=after)])
-    lines = sql.splitlines()
-    drop_idx = next(i for i, ln in enumerate(lines) if "DROP VIEW" in ln)
-    create_idx = next(i for i, ln in enumerate(lines) if "CREATE VIEW" in ln)
-    assert drop_idx < create_idx
+    assert "ALTER VIEW dbo.V1" in sql
+    assert "DROP VIEW" not in sql
+    assert "SELECT 2" in sql
 
 
 def test_emit_replaced_procedure_uses_alter_not_drop_create():
@@ -303,3 +307,174 @@ def test_emit_altered_column_fallback_still_works():
     ]
     sql = emit_sql(changes)
     assert "ALTER COLUMN [Email] NVARCHAR(255) NOT NULL" in sql
+
+
+# ---------------------------------------------------------------------------
+# GO batch separators for module-body statements
+# ---------------------------------------------------------------------------
+
+
+def test_module_bodies_get_go_separators():
+    """Each CREATE VIEW/PROCEDURE/FUNCTION module body is emitted alone in its batch."""
+    from tsql_util.schema import FunctionDescription, ProcedureDescription
+
+    v1 = ViewDescription(schema="dbo", name="V1", body="CREATE VIEW dbo.V1 AS SELECT 1 AS x")
+    p1 = ProcedureDescription(schema="dbo", name="P1", body="CREATE PROCEDURE dbo.P1 AS SELECT 1")
+    f1 = FunctionDescription(
+        schema="dbo",
+        name="fn1",
+        body="CREATE FUNCTION dbo.fn1() RETURNS int AS BEGIN RETURN 1 END",
+    )
+    sql = emit_sql([ObjectAdded(obj=v1), ObjectAdded(obj=p1), ObjectAdded(obj=f1)])
+    lines = [ln for ln in sql.splitlines() if ln.strip()]
+
+    go_lines = [i for i, ln in enumerate(lines) if ln.strip() == "GO"]
+    assert len(go_lines) == 3
+
+    for i, ln in enumerate(lines):
+        if ln.startswith("CREATE VIEW") or ln.startswith("CREATE PROCEDURE") or ln.startswith(
+            "CREATE FUNCTION"
+        ):
+            assert lines[i + 1].strip() == "GO"
+
+
+# ---------------------------------------------------------------------------
+# CREATE / DROP TYPE
+# ---------------------------------------------------------------------------
+
+
+def test_emit_alias_type_added():
+    t = AliasTypeDescription(schema="dbo", name="Money2", base_type="DECIMAL(19,4)")
+    sql = emit_sql([TypeAdded(obj=t)])
+    assert "CREATE TYPE [dbo].[Money2] FROM DECIMAL(19,4);" in sql
+
+
+def test_emit_alias_type_added_not_null():
+    t = AliasTypeDescription(
+        schema="dbo", name="Money2", base_type="DECIMAL(19,4)", nullable=False
+    )
+    sql = emit_sql([TypeAdded(obj=t)])
+    assert "CREATE TYPE [dbo].[Money2] FROM DECIMAL(19,4) NOT NULL;" in sql
+
+
+def test_emit_table_type_added():
+    t = TableTypeDescription(
+        schema="dbo",
+        name="IdList",
+        columns=[Column(name="Id", data_type="INT", nullable=False)],
+    )
+    sql = emit_sql([TypeAdded(obj=t)])
+    assert "CREATE TYPE [dbo].[IdList] AS TABLE" in sql
+    assert "[Id] INT NOT NULL" in sql
+
+
+def test_emit_type_dropped():
+    t = AliasTypeDescription(schema="dbo", name="Money2", base_type="DECIMAL(19,4)")
+    sql = emit_sql([TypeDropped(obj=t)])
+    assert "DROP TYPE [dbo].[Money2];" in sql
+
+
+def test_emit_type_replaced_drops_then_creates():
+    before = AliasTypeDescription(schema="dbo", name="Money2", base_type="DECIMAL(19,4)")
+    after = AliasTypeDescription(schema="dbo", name="Money2", base_type="DECIMAL(19,2)")
+    sql = emit_sql([TypeReplaced(before=before, after=after)])
+    assert "DROP TYPE [dbo].[Money2];" in sql
+    assert "CREATE TYPE [dbo].[Money2] FROM DECIMAL(19,2);" in sql
+    assert sql.index("DROP TYPE") < sql.index("CREATE TYPE")
+
+
+def test_type_drop_ordered_after_object_drop():
+    """Type drops come after generic object drops (dependent routines drop first)."""
+    proc = ProcedureDescription(schema="dbo", name="P1", body="CREATE PROCEDURE dbo.P1 AS SELECT 1")
+    t = AliasTypeDescription(schema="dbo", name="Money2", base_type="DECIMAL(19,4)")
+    sql = emit_sql([TypeDropped(obj=t), ObjectDropped(obj=proc)])
+    assert sql.index("DROP PROCEDURE") < sql.index("DROP TYPE")
+
+
+def test_type_create_ordered_before_object_and_table_create():
+    """Type creates come before generic object/table creates."""
+    proc = ProcedureDescription(schema="dbo", name="P1", body="CREATE PROCEDURE dbo.P1 AS SELECT 1")
+    t = AliasTypeDescription(schema="dbo", name="Money2", base_type="DECIMAL(19,4)")
+    table = TableDescription(
+        schema="dbo", name="T1", columns=[Column(name="Id", data_type="INT", nullable=False)]
+    )
+    sql = emit_sql([ObjectAdded(obj=proc), TypeAdded(obj=t), TableAdded(table=table)])
+    assert sql.index("CREATE TYPE") < sql.index("CREATE PROCEDURE")
+    assert sql.index("CREATE TYPE") < sql.index("CREATE TABLE")
+
+
+# ---------------------------------------------------------------------------
+# 5-step type swap for dependent routines
+# ---------------------------------------------------------------------------
+
+
+def test_swap_block_five_steps_go_separated():
+    """TypeSwap renders CREATE tmp -> ALTER(tmp) -> DROP -> CREATE -> ALTER(final), GO-separated."""
+    before = AliasTypeDescription(schema="dbo", name="Money2", base_type="DECIMAL(19,4)")
+    after = AliasTypeDescription(schema="dbo", name="Money2", base_type="DECIMAL(19,2)")
+    proc_before = ProcedureDescription(
+        schema="dbo", name="P1", body="CREATE PROCEDURE dbo.P1 @Amt dbo.Money2 AS SELECT 1"
+    )
+    proc_after = ProcedureDescription(
+        schema="dbo", name="P1", body="CREATE PROCEDURE dbo.P1 @Amt dbo.Money2 AS SELECT 2"
+    )
+    swap = TypeSwap(
+        before=before,
+        after=after,
+        dependents=[DependentRoutine(source=proc_before, target=proc_after)],
+    )
+
+    sql = emit_sql([swap])
+
+    assert sql.count("\nGO") == 5
+    assert "CREATE TYPE [dbo].[Money2__migtmp] FROM DECIMAL(19,2);" in sql
+    assert "ALTER PROCEDURE dbo.P1 @Amt dbo.Money2__migtmp AS SELECT 1" in sql
+    assert "DROP TYPE [dbo].[Money2];" in sql
+    assert "CREATE TYPE [dbo].[Money2] FROM DECIMAL(19,2);" in sql
+    assert "ALTER PROCEDURE dbo.P1 @Amt dbo.Money2 AS SELECT 2" in sql
+
+    i_tmp_create = sql.index("CREATE TYPE [dbo].[Money2__migtmp]")
+    i_alter_tmp = sql.index("ALTER PROCEDURE dbo.P1 @Amt dbo.Money2__migtmp")
+    i_drop = sql.index("DROP TYPE [dbo].[Money2];")
+    i_final_create = sql.index("CREATE TYPE [dbo].[Money2] FROM")
+    i_alter_final = sql.index("ALTER PROCEDURE dbo.P1 @Amt dbo.Money2 AS SELECT 2")
+    assert i_tmp_create < i_alter_tmp < i_drop < i_final_create < i_alter_final
+
+
+def test_dependent_routine_deduped_from_object_replaced():
+    """A routine covered by the swap's step 5 is not re-emitted via generic ObjectReplaced."""
+    before = AliasTypeDescription(schema="dbo", name="Money2", base_type="DECIMAL(19,4)")
+    after = AliasTypeDescription(schema="dbo", name="Money2", base_type="DECIMAL(19,2)")
+    proc_before = ProcedureDescription(
+        schema="dbo", name="P1", body="CREATE PROCEDURE dbo.P1 @Amt dbo.Money2 AS SELECT 1"
+    )
+    proc_after = ProcedureDescription(
+        schema="dbo", name="P1", body="CREATE PROCEDURE dbo.P1 @Amt dbo.Money2 AS SELECT 2"
+    )
+    swap = TypeSwap(
+        before=before,
+        after=after,
+        dependents=[DependentRoutine(source=proc_before, target=proc_after)],
+    )
+    changes = [swap, ObjectReplaced(before=proc_before, after=proc_after)]
+
+    sql = emit_sql(changes)
+
+    # Only the swap block's two ALTER PROCEDURE statements for P1 — no third
+    # statement from the generic ObjectReplaced path.
+    assert sql.count("ALTER PROCEDURE dbo.P1") == 2
+
+
+def test_split_batches_yields_single_module_per_batch():
+    """`split_batches` on emitted SQL yields one batch per module-body statement."""
+    from tsql_util.parse.sqlglot_facade import split_batches
+
+    v1 = ViewDescription(schema="dbo", name="V1", body="CREATE VIEW dbo.V1 AS SELECT 1 AS x")
+    v2 = ViewDescription(schema="dbo", name="V2", body="CREATE VIEW dbo.V2 AS SELECT 2 AS x")
+    v3 = ViewDescription(schema="dbo", name="V3", body="CREATE VIEW dbo.V3 AS SELECT 3 AS x")
+    sql = emit_sql([ObjectAdded(obj=v1), ObjectAdded(obj=v2), ObjectAdded(obj=v3)])
+
+    batches = split_batches(sql)
+    assert len(batches) == 3
+    for batch in batches:
+        assert batch.count("CREATE VIEW") == 1
